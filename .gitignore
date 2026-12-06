@@ -2,3 +2,6 @@ node_modules/
 fetcher/.venv/
 .env
 .venv/
+apps/web/*.js
+apps/web/*.map
+apps/web/*.d.ts
