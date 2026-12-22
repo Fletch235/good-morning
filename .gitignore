@@ -2,6 +2,13 @@ node_modules/
 fetcher/.venv/
 .env
 .venv/
-apps/web/*.js
-apps/web/*.map
-apps/web/*.d.ts
+
+# Local env files (hold Supabase keys) - never commit
+.env*.local
+
+# Next.js build output
+.next/
+apps/web/.next/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
