@@ -37,7 +37,14 @@ Fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from
 Supabase → Project Settings → API. Use the **anon / publishable** key. These
 values are sent to the browser, so never paste the `service_role` key here
 (it bypasses Row Level Security). Don't copy anything else from the root
-`.env` either: that file is for the Python fetcher only.
+`.env` either: that file is for the Python fetcher only. It has no anon key,
+so copy the anon key from Supabase → Project Settings → API.
+
+Once a Vercel project exists, add the same two variables
+(`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, anon key only)
+under Vercel → Project → Settings → Environment Variables for Production and
+Preview, then redeploy. `NEXT_PUBLIC_*` values are baked in at build time, so
+an existing deployment won't pick them up until it is rebuilt.
 
 ## 2. Database
 
@@ -45,10 +52,18 @@ values are sent to the browser, so never paste the `service_role` key here
    `supabase/migrations/20261221000000_create_profiles.sql` and run it. It
    creates `public.profiles`, turns on RLS (users can read and update only their
    own row) and adds a trigger that creates the row when someone signs up.
+   It is safe to run again.
 2. Paste `supabase/tests/profiles_rls.sql` and run it. It creates two
    throwaway users inside a transaction, checks that each can see and update
    only their own profile, then rolls everything back. It should finish with
    `PASS: profiles RLS behaves as expected` and no error.
+   - Success: the run completes without an error and the PASS notice shows
+     up in the SQL Editor's output / notices area.
+   - Any failed check aborts with an exception whose message starts with
+     `FAIL`, naming what went wrong.
+   - A NOT NULL or constraint error on the `insert into auth.users` line
+     means the test's fake-user insert needs updating for the current
+     Supabase auth schema. It does not mean RLS is wrong.
 
 The browser's time zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
 is saved to `profiles.timezone` by the web app the first time you're signed in.
@@ -62,6 +77,13 @@ Supabase → Authentication → URL Configuration:
 - **Redirect URLs**: add `http://localhost:3000/**` and
   `https://<your-app>.vercel.app/**`. Supabase only redirects back to URLs on
   this list.
+
+Until there is a Vercel deployment, set Site URL to `http://localhost:3000`
+and put just `http://localhost:3000/**` in Redirect URLs. Once deployed,
+switch Site URL to the production URL and add
+`https://<your-app>.vercel.app/**`. Site URL matters even locally: the
+optional §5 email template builds links from `{{ .SiteURL }}`, and Supabase
+falls back to Site URL when a redirect isn't on the allow-list.
 
 ## 4. Google sign-in
 
@@ -96,3 +118,42 @@ pnpm dev        # http://localhost:3000
 pnpm typecheck  # tsc --noEmit
 pnpm build      # production build
 ```
+
+`pnpm build` needs the §1 variables too (they are inlined at build time).
+Without them it fails while prerendering `/` with "Missing
+NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY". The same goes for
+Vercel: set the env vars before the first deploy.
+
+## 7. Check it works
+
+With `pnpm dev` running and §1–§4 done, go through these in a browser. Space
+out magic-link attempts: the free-tier email limit from §5 is only a few
+emails per hour.
+
+1. **Magic link.** On `/login`, enter your email and click "Email me a link".
+   Open the link in the *same* browser (PKCE, unless §5 is set up). You
+   should land on `/` with your email in the header, next to a circle with
+   its first letter.
+2. **Google.** Sign out (header menu → Sign out). On `/login`, click
+   "Continue with Google" and finish consent. You should land on `/` with
+   your Google avatar and email in the header.
+3. **Profiles row.** In Supabase → SQL Editor run:
+
+   ```sql
+   select id, display_name, timezone, created_at from public.profiles;
+   ```
+
+   There should be one row per user who signed in, with `timezone` set to
+   the browser's zone (e.g. `America/New_York`).
+   `components/ProfileTimezoneSync.tsx` writes it after the first signed-in
+   page load. If it is still null, reload `/` once while signed in.
+4. **Expired link.** Request a magic link, use it once, sign out, then click
+   the same link again (or wait until it expires). You should land on
+   `/auth/error` with "This sign-in link has expired or was already used."
+   and a "Try again" button. Supabase reports this either as a `?error=`
+   query (handled in `app/auth/callback/route.ts`) or as a `#error=`
+   fragment (handled in `components/AuthHashErrorRedirect.tsx`). Both end up
+   on the same page.
+5. **Cancelled Google consent.** Click "Continue with Google", then Cancel or
+   Back on Google's consent / account screen. You should land on
+   `/auth/error` with "Sign-in was cancelled." and a "Try again" button.
