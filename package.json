@@ -7,7 +7,9 @@
     "dev": "pnpm --filter web dev",
     "build": "pnpm --filter web build",
     "start": "pnpm --filter web start",
-    "typecheck": "pnpm --filter web typecheck"
+    "typecheck": "pnpm --filter web typecheck",
+    "deploy:vercel": "node scripts/deploy.mjs",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\""
   },
   "keywords": [],
   "author": "",
