@@ -49,6 +49,20 @@ values are sent to the browser, so never paste the `service_role` key here
    throwaway users inside a transaction, checks that each can see and update
    only their own profile, then rolls everything back. It should finish with
    `PASS: profiles RLS behaves as expected` and no error.
+3. Paste `supabase/migrations/20261222000000_content_items_public_read.sql`
+   and run it. It makes `public.content_items` (the fetcher's daily content)
+   readable by anyone, including signed-out visitors, so the home page can show
+   it. Writes still need the `service_role` key the fetcher uses: anon and
+   signed-in users only get SELECT.
+4. Paste `supabase/tests/content_items_rls.sql` and run it. It checks that
+   anon and signed-in users can read but not insert, update or delete, and that
+   `service_role` can still write, then rolls everything back. It should finish
+   with `PASS: content_items RLS behaves as expected` and no error.
+
+The home page shows the items for the latest day up to today (UTC). The
+scheduled fetch runs a few hours after LeetCode's 00:00 UTC rollover, so early
+in the UTC day you'll see yesterday's set with a short note until the new one
+arrives.
 
 The browser's time zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
 is saved to `profiles.timezone` by the web app the first time you're signed in.

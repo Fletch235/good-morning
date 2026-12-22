@@ -1,18 +1,67 @@
+import { getLatestItems, SOURCE_LABELS, todayUtc, type ContentCard } from "@/lib/content";
 import { createClient } from "@/lib/supabase/server";
 
 // Public home page: same content signed in or out. Per-user features will
 // hang off the signed-in user's id later.
+// This page is rendered per request (the Supabase server client reads
+// cookies()). Keep it that way: a static build would serve a stale daily item.
 export default async function HomePage() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Reads with the anon key under RLS (public SELECT policy on content_items).
+  const { date, items, error } = await getLatestItems(supabase);
+
   return (
     <>
       <h1>Good Morning</h1>
       <p>Your daily dose of practice for becoming a better software engineer.</p>
       {user?.email ? <p className="muted">Signed in as {user.email}</p> : null}
+
+      {error ? (
+        <p className="error">Couldn&apos;t load today&apos;s content. Try again later.</p>
+      ) : items.length === 0 || date === null ? (
+        <p className="muted">
+          Nothing here yet. Today&apos;s set appears once the daily fetch has run.
+        </p>
+      ) : (
+        <section>
+          <h2>Today</h2>
+          {date !== todayUtc() ? (
+            <p className="muted small">Today&apos;s set isn&apos;t in yet. Showing {date}.</p>
+          ) : null}
+          <ul className="cards">
+            {items.map((item) => (
+              <ContentCardItem key={item.id} item={item} />
+            ))}
+          </ul>
+        </section>
+      )}
     </>
+  );
+}
+
+function ContentCardItem({ item }: { item: ContentCard }) {
+  const tags = item.tags ?? [];
+  return (
+    <li className="card">
+      <div className="muted small">{SOURCE_LABELS[item.source] ?? item.source}</div>
+      <div className="card-title">
+        {/* Only link to https URLs: a defensive check on what's stored. */}
+        {item.url.startsWith("https://") ? (
+          <a href={item.url} target="_blank" rel="noopener noreferrer">
+            {item.title}
+          </a>
+        ) : (
+          item.title
+        )}{" "}
+        {item.difficulty ? (
+          <span className={`badge badge-${item.difficulty.toLowerCase()}`}>{item.difficulty}</span>
+        ) : null}
+      </div>
+      {tags.length > 0 ? <div className="muted small">{tags.join(", ")}</div> : null}
+    </li>
   );
 }
