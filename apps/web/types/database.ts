@@ -6,3 +6,16 @@ export type Profile = {
   timezone: string | null; // IANA name, e.g. "America/New_York"
   created_at: string;
 };
+
+// Hand-written row type for public.content_items
+// (see supabase/migrations/20261222000000_content_items_public_read.sql).
+export type ContentItem = {
+  id: number;
+  source: string; // e.g. "leetcode_daily"
+  url: string;
+  title: string;
+  difficulty: string | null; // "Easy" | "Medium" | "Hard" for LeetCode
+  tags: string[] | null;
+  date: string | null; // YYYY-MM-DD, LeetCode's UTC day
+  fetched_at: string | null;
+};
