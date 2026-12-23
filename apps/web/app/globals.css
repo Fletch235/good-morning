@@ -64,6 +64,17 @@ a {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.user-menu-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .avatar {

@@ -1,4 +1,4 @@
-name: Daily fetch
+name: Daily fetch and email
 
 on:
   schedule:
@@ -23,3 +23,14 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+      # Runs only if the fetch succeeded (default success() condition). Sends
+      # nothing and fails with a message if today's content is missing.
+      - name: Send morning email
+        run: python fetcher/send_digest.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          DIGEST_FROM: ${{ vars.DIGEST_FROM }}

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import EmailDigestToggle from "@/components/EmailDigestToggle";
 import ProfileTimezoneSync from "@/components/ProfileTimezoneSync";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
@@ -28,9 +29,9 @@ export default async function Header() {
   // RLS means this can only ever return the signed-in user's own row.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, timezone")
+    .select("id, timezone, email_digest")
     .eq("id", user.id)
-    .maybeSingle<Pick<Profile, "id" | "timezone">>();
+    .maybeSingle<Pick<Profile, "id" | "timezone" | "email_digest">>();
 
   const email = user.email ?? "";
   const avatarUrl: unknown = user.user_metadata["avatar_url"];
@@ -52,6 +53,7 @@ export default async function Header() {
           <span>{email}</span>
         </summary>
         <div className="user-menu-panel">
+          {profile ? <EmailDigestToggle userId={user.id} initial={profile.email_digest} /> : null}
           {/* A plain form POST: works without JavaScript, and a POST can't be
               triggered by someone embedding <img src="/auth/signout">. */}
           <form action="/auth/signout" method="post">

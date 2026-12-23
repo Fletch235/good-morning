@@ -12,6 +12,8 @@ This is a project that aggregates information that I want to learn more about da
 - HackerNews
 - Lobsters
 - Paper from Papers We Love
+- Morning email (once a day after the fetch, done, see §9) → per-timezone
+  version: send at each user's local morning using `profiles.timezone`
 
 
 # Web app setup (Next.js + Supabase Auth)
@@ -74,6 +76,18 @@ an existing deployment won't pick them up until it is rebuilt.
    anon and signed-in users can read but not insert, update or delete, and that
    `service_role` can still write, then rolls everything back. It should finish
    with `PASS: content_items RLS behaves as expected` and no error.
+5. Paste `supabase/migrations/20261223000000_email_digest.sql` and run it. It
+   adds `profiles.email_digest` (the "Email me each morning" setting, off by
+   default), a random HMAC key in a private schema, and the functions the
+   morning email uses: `email_digest_recipients()` (service_role only) and
+   `unsubscribe_email_digest(token)` (callable signed out). It is safe to run
+   again, and must be re-run after re-running the profiles migration, which
+   resets the column grants.
+6. Paste `supabase/tests/email_digest.sql` and run it. It checks that users can
+   change only their own setting, that only `service_role` can list recipients,
+   and that the unsubscribe link rejects tampered tokens and turns the setting
+   off for a real one, then rolls everything back. It should finish with
+   `PASS: email digest behaves as expected` and no error.
 
 The home page shows the items for the latest day up to today (UTC). The
 scheduled fetch runs a few hours after LeetCode's 00:00 UTC rollover, so early
@@ -265,3 +279,60 @@ and ends with `No changes made.`
 
 The script lives in `scripts/deploy.mjs`, with its logic in `scripts/deploy/`.
 Its tests run against a fake Vercel API: `pnpm test:scripts`.
+
+## 9. Morning email
+
+Signed-in users can tick **Email me each morning** in the header menu. After
+the daily fetch, the `Send morning email` step in
+`.github/workflows/daily.yml` runs `fetcher/send_digest.py`, which emails each
+of them today's cards (title, difficulty, link), an "Open good-morning" link
+and an unsubscribe link. It sends once a day for everyone, not at each user's
+local morning (that's on the todo list).
+
+**Setup**
+
+1. Run the §2 steps 5–6 migration and test.
+2. Create a [Resend](https://resend.com) account and verify a sending domain
+   (Resend → Domains). Until then Resend only delivers mail from
+   `onboarding@resend.dev` to the Resend account owner's own address.
+3. Create an API key with sending access (Resend → API Keys) and add it plus
+   two non-secret settings to GitHub:
+
+   ```sh
+   gh secret set RESEND_API_KEY                      # paste the key when prompted
+   gh variable set SITE_URL --body "https://<your-app>.vercel.app"
+   gh variable set DIGEST_FROM --body "Good Morning <morning@yourdomain.com>"
+   ```
+
+The key lives only in GitHub secrets. Vercel needs nothing new: the
+unsubscribe token is checked inside Postgres, so the site still only has the
+two `NEXT_PUBLIC_*` variables from §1.
+
+**How it behaves**
+
+- Only today's (UTC) `content_items` rows are used. If there are none, the step
+  sends nothing, prints `No content for <date> (UTC) in content_items; not
+  sending the morning email.` and fails, so the run shows up red in Actions.
+- The log shows only `Digest for <date>: sent N, failed M` and HTTP status
+  codes, never addresses. Any failed send makes the step fail.
+- Unsubscribe works without signing in. Each email links to
+  `/unsubscribe?token=<user id>.<HMAC>`; the page asks for one click (email
+  scanners open every link, so loading the page doesn't unsubscribe), which
+  POSTs to `/api/unsubscribe`. The email also carries `List-Unsubscribe` and
+  `List-Unsubscribe-Post` headers (RFC 8058), so Gmail and Apple Mail show
+  their own one-click unsubscribe. Tokens don't expire; changing the
+  `email_digest_unsubscribe` row in `private.secrets` invalidates all of them.
+- Re-running the workflow by hand sends everyone a second email: there is no
+  record of what was already sent.
+
+**Local test**
+
+```sh
+python -m venv fetcher/.venv
+fetcher/.venv/Scripts/python -m pip install -r fetcher/requirements.txt   # bin/ on macOS/Linux
+fetcher/.venv/Scripts/python -m unittest discover -s fetcher -v
+```
+
+A real run (`python fetcher/send_digest.py`) reads `SUPABASE_URL`,
+`SUPABASE_SERVICE_KEY`, `RESEND_API_KEY`, `SITE_URL` and `DIGEST_FROM` from the
+environment or the root `.env`, and emails every opted-in user.
