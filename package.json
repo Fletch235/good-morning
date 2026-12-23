@@ -8,6 +8,7 @@
     "build": "pnpm --filter web build",
     "start": "pnpm --filter web start",
     "typecheck": "pnpm --filter web typecheck",
+    "test": "pnpm --filter web test",
     "deploy:vercel": "node scripts/deploy.mjs",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\""
   },
