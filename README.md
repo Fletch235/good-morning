@@ -40,7 +40,8 @@ values are sent to the browser, so never paste the `service_role` key here
 `.env` either: that file is for the Python fetcher only. It has no anon key,
 so copy the anon key from Supabase → Project Settings → API.
 
-Once a Vercel project exists, add the same two variables
+For Vercel, `pnpm deploy:vercel` (§8) uploads these two variables for you.
+To do it by hand instead, add the same two variables
 (`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, anon key only)
 under Vercel → Project → Settings → Environment Variables for Production and
 Preview, then redeploy. `NEXT_PUBLIC_*` values are baked in at build time, so
@@ -85,6 +86,8 @@ A database trigger can't see the browser.
 
 ## 3. Supabase auth URLs
 
+`pnpm deploy:vercel` (§8) prints the values below for your production URL, and
+sets them itself when `SUPABASE_ACCESS_TOKEN` is set. To set them by hand, go to
 Supabase → Authentication → URL Configuration:
 
 - **Site URL**: the production URL (e.g. `https://<your-app>.vercel.app`).
@@ -136,7 +139,8 @@ pnpm build      # production build
 `pnpm build` needs the §1 variables too (they are inlined at build time).
 Without them it fails while prerendering `/` with "Missing
 NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY". The same goes for
-Vercel: set the env vars before the first deploy.
+Vercel: the env vars must be set before the first deploy. `pnpm deploy:vercel`
+(§8) sets them before it deploys.
 
 ## 7. Check it works
 
@@ -171,3 +175,90 @@ emails per hour.
 5. **Cancelled Google consent.** Click "Continue with Google", then Cancel or
    Back on Google's consent / account screen. You should land on
    `/auth/error` with "Sign-in was cancelled." and a "Try again" button.
+
+## 8. Deploy to Vercel
+
+`pnpm deploy:vercel` takes the site from nothing to a live Vercel deployment,
+and you can run it again at any time. It never prompts.
+
+**Before the first run**
+
+- A Vercel login on this machine: `npx vercel@69.7.0 login` once. In CI, set
+  `VERCEL_TOKEN` instead (from https://vercel.com/account/tokens) and
+  `VERCEL_TEAM_ID` if the project belongs to a team.
+- The Vercel GitHub app has access to `Fletch235/good-morning`
+  (https://github.com/apps/vercel).
+- `apps/web/.env.local` is filled in (§1). The two values can come from the
+  environment instead.
+
+**Run it**
+
+```sh
+pnpm deploy:vercel --dry-run   # show what would change, change nothing
+pnpm deploy:vercel             # apply
+```
+
+What it does:
+
+1. Reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the
+   environment or `apps/web/.env.local`. If either is missing, is still the
+   `.env.example` placeholder, or the "anon" key is really a `service_role` /
+   `sb_secret_` key, it stops before touching Vercel and says which value to
+   copy from Supabase → Project Settings → API.
+2. Checks everything on Vercel read-only first. Any problem stops it before
+   any change.
+3. Creates the Vercel project `good-morning`, or reuses it if it exists, with
+   Root Directory `apps/web`, framework Next.js, Node 26.x and Git repo
+   `Fletch235/good-morning` (production branch `main`). It only patches
+   settings that differ.
+4. Sets the two variables for Production and Preview. It updates values that
+   changed and leaves matching ones alone. **Only these two variables are ever
+   sent**: every write is checked against that list, so the `service_role`
+   key can never be uploaded.
+5. Deploys `main` from GitHub (not your working tree) to production and waits
+   until it is READY. It skips this when production is already READY at
+   `main`'s latest commit and no Production value changed (Preview-only
+   changes apply to the next preview build without a production rebuild).
+6. Smoke-tests `/`, `/login` and `/auth/error` on the production URL. All three
+   must return 200.
+7. Prints the production URL and the Supabase Site URL and Redirect URLs to
+   set (§3). With `SUPABASE_ACCESS_TOKEN` set (from
+   https://supabase.com/dashboard/account/tokens) it sets them itself. It keeps
+   your existing redirect entries.
+
+A second run with nothing changed makes no changes, still runs the smoke test,
+and ends with `No changes made.`
+
+**Options**
+
+| Setting | Effect |
+| --- | --- |
+| `--dry-run` | Print the plan (key names and targets only) and stop. |
+| `--replace-unreadable` | Overwrite variables marked *Sensitive* on Vercel, whose values can't be read back to compare. |
+| `VERCEL_PROJECT` | Use a different project name than `good-morning`. |
+| `VERCEL_TOKEN` | Use this token instead of the CLI login. |
+| `VERCEL_TEAM_ID` | Team scope. Without it the script uses the CLI's current team. |
+| `SUPABASE_ACCESS_TOKEN` | Let the script set Supabase Site URL / Redirect URLs. |
+
+**When it stops on purpose**
+
+- *Another project is already linked to the repo.* If there's no project named
+  `good-morning` but another one (say `web`) already deploys
+  `Fletch235/good-morning`, the script won't create a second project that
+  would deploy every push twice. Re-run with `VERCEL_PROJECT=web`, or rename
+  that project to `good-morning` in Vercel → Settings → General.
+- *Integration-managed variables differ.* The Supabase Marketplace integration
+  can add its own variables to a Vercel project, including
+  `SUPABASE_SERVICE_ROLE_KEY` and Postgres credentials. The script never edits
+  or deletes those. It lists them by name as a warning, and stops if the
+  integration's `NEXT_PUBLIC_SUPABASE_*` values differ from yours. The app
+  doesn't need the integration's secret variables. To get rid of them, remove
+  the integration's access to the project in Vercel → Integrations → Supabase
+  → Manage.
+- *Smoke test gets a 3xx.* Vercel Deployment Protection (SSO) is in front of
+  that domain. The script uses a production domain that isn't protected (a
+  custom domain or the project's public `.vercel.app` alias). If none answers
+  200, check Vercel → Settings → Deployment Protection.
+
+The script lives in `scripts/deploy.mjs`, with its logic in `scripts/deploy/`.
+Its tests run against a fake Vercel API: `pnpm test:scripts`.
