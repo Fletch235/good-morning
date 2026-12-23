@@ -4,6 +4,9 @@ export type Profile = {
   id: string; // = auth.users.id
   display_name: string | null;
   timezone: string | null; // IANA name, e.g. "America/New_York"
+  // "Email me each morning" opt-in
+  // (see supabase/migrations/20261223000000_email_digest.sql).
+  email_digest: boolean;
   created_at: string;
 };
 
