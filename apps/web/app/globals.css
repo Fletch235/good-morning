@@ -164,6 +164,10 @@ input[type="email"] {
   font-weight: 600;
 }
 
+.card-action {
+  margin-top: 0.75rem;
+}
+
 .badge {
   display: inline-block;
   font-size: 0.8rem;

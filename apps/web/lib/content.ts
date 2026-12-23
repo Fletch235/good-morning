@@ -25,7 +25,8 @@ export function todayUtc(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-// Loads every item for the most recent date that is <= today (UTC).
+// Finds the newest leetcode_daily date that is <= today (UTC), then loads every
+// item for that date, whatever its source.
 //
 // Why not just `date = today`? The scheduled fetch (.github/workflows/daily.yml)
 // usually lands around 05:00 UTC, hours after LeetCode's 00:00 UTC rollover, so
@@ -39,6 +40,7 @@ export async function getLatestItems(supabase: ServerSupabase): Promise<LatestIt
   const { data: latest, error: latestError } = await supabase
     .from("content_items")
     .select("date")
+    .eq("source", "leetcode_daily")
     .not("date", "is", null)
     .lte("date", todayUtc())
     .order("date", { ascending: false })
