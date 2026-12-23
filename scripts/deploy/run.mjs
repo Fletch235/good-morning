@@ -19,6 +19,7 @@ import {
   assertAllowedKey,
   decideDeploy,
   envPlanChanges,
+  productionEnvChanged,
   linkedRepo,
   loadSupabaseInputs,
   normalizeDeployment,
@@ -207,8 +208,7 @@ export async function run(deps) {
       return 1;
     }
 
-    const envChanged = envPlanChanges(envPlan) > 0;
-    const decision = decideDeploy({ deployments, headSha, envChanged });
+    const decision = decideDeploy({ deployments, headSha, envChanged: productionEnvChanged(envPlan) });
 
     log(`\nPlan for Vercel project "${projectName}":`);
     if (!project) {

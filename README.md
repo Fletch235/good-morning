@@ -217,7 +217,8 @@ What it does:
    key can never be uploaded.
 5. Deploys `main` from GitHub (not your working tree) to production and waits
    until it is READY. It skips this when production is already READY at
-   `main`'s latest commit and no variable changed.
+   `main`'s latest commit and no Production value changed (Preview-only
+   changes apply to the next preview build without a production rebuild).
 6. Smoke-tests `/`, `/login` and `/auth/error` on the production URL. All three
    must return 200.
 7. Prints the production URL and the Supabase Site URL and Redirect URLs to

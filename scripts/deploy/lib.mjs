@@ -127,7 +127,7 @@ function isUnreadable(envVar) {
 /**
  * Works out the env var changes needed so that each allowed key has the desired
  * value on both Production and Preview.
- * Returns { create: [{key, target}], update: [{id, key, value?, target?}],
+ * Returns { create: [{key, target}], update: [{id, key, value, targets} | {id, key, target}],
  *           skip: [{key, target}], warnings: [string], blockers: [string] }.
  * Values never appear in warnings or blockers.
  */
@@ -191,7 +191,7 @@ export function planEnv(existingVars, desired, { replaceUnreadable = false } = {
     for (const { entry, targets } of differing.values()) {
       const keep = (entry.target ?? []).filter((t) => !targets.has(t));
       if (keep.length === 0) {
-        plan.update.push({ id: entry.id, key, value });
+        plan.update.push({ id: entry.id, key, value, targets: [...targets] });
       } else {
         // The entry also covers targets that are fine (or not ours): narrow it
         // to those, then add fresh entries for the ones that changed.
@@ -205,6 +205,18 @@ export function planEnv(existingVars, desired, { replaceUnreadable = false } = {
 
 export function envPlanChanges(plan) {
   return plan.create.length + plan.update.length;
+}
+
+/**
+ * True when a Production value changes. Production builds inline NEXT_PUBLIC_*
+ * at build time, so only then does production need rebuilding; Preview-only
+ * changes apply to the next preview build on their own.
+ */
+export function productionEnvChanged(plan) {
+  return (
+    plan.create.some((c) => c.target === "production") ||
+    plan.update.some((u) => u.value !== undefined && u.targets.includes("production"))
+  );
 }
 
 /** "Fletch235/good-morning" from a Vercel project's link object. */

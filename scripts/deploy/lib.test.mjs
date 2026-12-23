@@ -9,6 +9,7 @@ import {
   planEnv,
   planProjectSettings,
   planSupabaseAuth,
+  productionEnvChanged,
   productionUrlCandidates,
   stripJsonComments,
   supabaseProjectRef,
@@ -88,8 +89,11 @@ test("planEnv: changed value is updated; missing preview is created for preview 
     [v("e1", "NEXT_PUBLIC_SUPABASE_URL", "https://old.supabase.co", ["production", "preview"]), v("e2", "NEXT_PUBLIC_SUPABASE_ANON_KEY", ANON_KEY, ["production"])],
     desired,
   );
-  assert.deepEqual(plan.update, [{ id: "e1", key: "NEXT_PUBLIC_SUPABASE_URL", value: SUPABASE_URL }]);
+  assert.deepEqual(plan.update, [
+    { id: "e1", key: "NEXT_PUBLIC_SUPABASE_URL", value: SUPABASE_URL, targets: ["production", "preview"] },
+  ]);
   assert.deepEqual(plan.create, [{ key: "NEXT_PUBLIC_SUPABASE_ANON_KEY", target: "preview" }]);
+  assert.equal(productionEnvChanged(plan), true);
 });
 
 test("planEnv: a multi-target var with one differing target is split", () => {
@@ -133,7 +137,29 @@ test("planEnv: unreadable sensitive vars are left alone unless replaceUnreadable
   assert.deepEqual(keep.update, []);
   assert.match(keep.warnings.join("\n"), /can't be read/);
   const replace = planEnv(existing, desired, { replaceUnreadable: true });
-  assert.deepEqual(replace.update, [{ id: "s1", key: "NEXT_PUBLIC_SUPABASE_URL", value: SUPABASE_URL }]);
+  assert.deepEqual(replace.update, [
+    { id: "s1", key: "NEXT_PUBLIC_SUPABASE_URL", value: SUPABASE_URL, targets: ["production", "preview"] },
+  ]);
+});
+
+test("productionEnvChanged: preview-only changes don't need a production rebuild", () => {
+  const previewOnly = planEnv(
+    [v("e1", "NEXT_PUBLIC_SUPABASE_URL", SUPABASE_URL, ["production"]), v("e2", "NEXT_PUBLIC_SUPABASE_ANON_KEY", ANON_KEY, ["production"])],
+    desired,
+  );
+  assert.equal(previewOnly.create.length, 2);
+  assert.equal(productionEnvChanged(previewOnly), false);
+  const previewValue = planEnv(
+    [
+      v("e1", "NEXT_PUBLIC_SUPABASE_URL", SUPABASE_URL, ["production"]),
+      v("e2", "NEXT_PUBLIC_SUPABASE_URL", "https://old.supabase.co", ["preview"]),
+      v("e3", "NEXT_PUBLIC_SUPABASE_ANON_KEY", ANON_KEY, ["production", "preview"]),
+    ],
+    desired,
+  );
+  assert.equal(previewValue.update.length, 1);
+  assert.equal(productionEnvChanged(previewValue), false);
+  assert.equal(productionEnvChanged(planEnv([], desired)), true);
 });
 
 test("planProjectSettings: minimal patch and git blockers", () => {

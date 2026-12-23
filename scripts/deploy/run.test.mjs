@@ -18,10 +18,10 @@ const json = (body, status = 200) =>
  * An in-memory Vercel (plus Supabase Management API and production domains).
  * Records every request so tests can count mutations and inspect bodies.
  */
-function fakeWorld({ projects = [], supabaseAuth = null, encryptedList = false } = {}) {
+function fakeWorld({ projects = [], deployments = [], supabaseAuth = null, encryptedList = false } = {}) {
   const state = {
     projects: structuredClone(projects),
-    deployments: [],
+    deployments: structuredClone(deployments),
     supabaseAuth: structuredClone(supabaseAuth),
     publicHosts: new Set(),
     requests: [],
@@ -368,4 +368,33 @@ test("values the list endpoint leaves encrypted are fetched one by one, so re-ru
   assert.equal(second.code, 0, second.out);
   assert.deepEqual(second.mutations, []);
   assert.equal(second.requests.filter((r) => r.path.startsWith("/v1/projects/")).length, 4);
+});
+
+test("existing integration project, production READY at HEAD: adds Preview vars only and doesn't redeploy", async () => {
+  const project = {
+    ...integrationProject(),
+    targets: { production: { alias: ["web-abc123.vercel.app", `web-${TEAM_SLUG}.vercel.app`, `web-git-main-${TEAM_SLUG}.vercel.app`] } },
+  };
+  const world = fakeWorld({
+    projects: [project],
+    deployments: [{ id: "dpl_live", projectId: project.id, readyState: "READY", sha: HEAD_SHA, created: 1 }],
+  });
+  const fs = fakeFs({ [ENV_LOCAL]: goodEnvLocal });
+
+  const first = await runWith(world, fs);
+  assert.equal(first.code, 0, first.out);
+  const vercelMutations = first.mutations.filter((r) => r.host === "api.vercel.com");
+  assert.deepEqual(vercelMutations.map((r) => `${r.method} ${r.body.key}:${r.body.target}`).sort(), [
+    "POST NEXT_PUBLIC_SUPABASE_ANON_KEY:preview",
+    "POST NEXT_PUBLIC_SUPABASE_URL:preview",
+  ]);
+  assert.match(first.out, /deploy: skip/);
+  assert.match(first.out, /Production URL: https:\/\/web-abc123\.vercel\.app/);
+  assert.match(first.out, /3 changes made\./); // 2 env vars + .vercel/project.json
+
+  const second = await runWith(world, fs);
+  assert.equal(second.code, 0, second.out);
+  assert.deepEqual(second.mutations, []);
+  assert.match(second.out, /Smoke test passed/);
+  assert.match(second.out, /No changes made\./);
 });
