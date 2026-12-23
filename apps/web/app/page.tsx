@@ -23,9 +23,7 @@ export default async function HomePage() {
       {error ? (
         <p className="error">Couldn&apos;t load today&apos;s content. Try again later.</p>
       ) : items.length === 0 || date === null ? (
-        <p className="muted">
-          Nothing here yet. Today&apos;s set appears once the daily fetch has run.
-        </p>
+        <p className="muted">Today&apos;s problem isn&apos;t in yet, check back soon.</p>
       ) : (
         <section>
           <h2>Today</h2>
@@ -45,12 +43,13 @@ export default async function HomePage() {
 
 function ContentCardItem({ item }: { item: ContentCard }) {
   const tags = item.tags ?? [];
+  // Only link to https URLs: a defensive check on what's stored.
+  const canLink = item.url.startsWith("https://");
   return (
     <li className="card">
       <div className="muted small">{SOURCE_LABELS[item.source] ?? item.source}</div>
       <div className="card-title">
-        {/* Only link to https URLs: a defensive check on what's stored. */}
-        {item.url.startsWith("https://") ? (
+        {canLink ? (
           <a href={item.url} target="_blank" rel="noopener noreferrer">
             {item.title}
           </a>
@@ -62,6 +61,18 @@ function ContentCardItem({ item }: { item: ContentCard }) {
         ) : null}
       </div>
       {tags.length > 0 ? <div className="muted small">{tags.join(", ")}</div> : null}
+      {item.source === "leetcode_daily" && canLink ? (
+        <div className="card-action">
+          <a
+            className="button button-primary"
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Solve on LeetCode
+          </a>
+        </div>
+      ) : null}
     </li>
   );
 }

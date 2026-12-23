@@ -89,10 +89,10 @@ an existing deployment won't pick them up until it is rebuilt.
    off for a real one, then rolls everything back. It should finish with
    `PASS: email digest behaves as expected` and no error.
 
-The home page shows the items for the latest day up to today (UTC). The
-scheduled fetch runs a few hours after LeetCode's 00:00 UTC rollover, so early
-in the UTC day you'll see yesterday's set with a short note until the new one
-arrives.
+The home page shows the items for the latest day up to today (UTC) that has a
+LeetCode daily. The scheduled fetch runs a few hours after LeetCode's 00:00 UTC
+rollover, so early in the UTC day you'll see yesterday's set with a short note
+until the new one arrives.
 
 The browser's time zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
 is saved to `profiles.timezone` by the web app the first time you're signed in.
