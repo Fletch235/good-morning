@@ -1,3 +1,5 @@
+import type { Card } from "ts-fsrs";
+
 // Hand-written row type for public.profiles
 // (see supabase/migrations/20261221000000_create_profiles.sql).
 export type Profile = {
@@ -23,10 +25,18 @@ export type ContentItem = {
   fetched_at: string | null;
 };
 
+export type StoredCard = Omit<Card, "due" | "last_review"> & {
+  due: string;
+  last_review: string;
+};
+
+type DoneBeforeRatings = null;
+
 export type NeetCodeProgress = {
   user_id: string;
   leetcode_slug: string;
   done_at: string;
+  review_card: StoredCard | DoneBeforeRatings;
 };
 
 export type ContentProgress = {

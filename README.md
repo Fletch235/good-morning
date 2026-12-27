@@ -3,8 +3,8 @@ This is a project that aggregates information that I want to learn more about da
 
 # todo:
 - LeetCode Daily Problem
-- LeetCode Spaced Repetition List (one NeetCode 150 problem a day, done, see §2)
-  → bring solved problems back for spaced review
+- LeetCode Spaced Repetition List (one NeetCode 150 problem a day, brought back
+  for spaced review, done, see §2)
 - System Design Primer
 - Engineering Blog Post
 - Behavioral Question Practice
@@ -94,27 +94,40 @@ an existing deployment won't pick them up until it is rebuilt.
    user has marked done. Users can read and add only their own rows. It is safe
    to run again. Until it has run, signed-in users see "Couldn't load your
    NeetCode problem" in place of the card.
-8. Paste `supabase/tests/neetcode_progress_rls.sql` and run it. It checks that
-   two users can see and add only their own progress, and that signed-out
-   visitors can't read or write any, then rolls everything back. It should
-   finish with `PASS: neetcode_progress RLS behaves as expected` and no error.
-9. Paste `supabase/migrations/20261227000000_content_progress.sql` and run it.
+8. Paste `supabase/migrations/20261227000000_content_progress.sql` and run it.
    It creates `public.content_progress`, one row per daily content item a user
    has marked solved. Users can read, add and delete only their own rows. It
    needs the table from step 3, and it is safe to run again. Until it has run,
    signed-in users see "Couldn't load your progress" on the LeetCode card in
    place of the "Mark solved" button.
-10. Paste `supabase/tests/content_progress_rls.sql` and run it. It checks that
-    two users can see, add and delete only their own rows, that they can't set
-    or change the solved time, and that signed-out visitors can't read or write
-    any, then rolls everything back. It should finish with
-    `PASS: content_progress RLS behaves as expected` and no error.
+9. Paste `supabase/tests/content_progress_rls.sql` and run it. It checks that
+   two users can see, add and delete only their own rows, that they can't set
+   or change the solved time, and that signed-out visitors can't read or write
+   any, then rolls everything back. It should finish with
+   `PASS: content_progress RLS behaves as expected` and no error.
+10. Paste `supabase/migrations/20261228000000_neetcode_review.sql` and run it. It
+    adds `neetcode_progress.review_card`, which holds each problem's review
+    schedule, and lets users update that column on their own rows. It is safe to
+    run again, and must be re-run after re-running step 7, which resets the
+    column grants. Until it has run, signed-in users see "Couldn't load your
+    reviews" on the home page and "Couldn't save" when they mark a problem done.
+11. Paste `supabase/tests/neetcode_progress_rls.sql` and run it. It checks that
+    two users can see and add only their own progress, that they can change only
+    the review schedule and only on their own rows, and that signed-out visitors
+    can't read or write any, then rolls everything back. It should finish with
+    `PASS: neetcode_progress RLS behaves as expected` and no error.
 
 The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
 order. A signed-in user's problem for the day is the first one they haven't
 marked done. A problem marked done stays on the card until midnight in
 `profiles.timezone` (UTC while that is null), then the next one appears.
 `apps/web/lib/neetcode.ts` works this out on each page load.
+
+Marking a problem done asks for a rating: Again, Hard, Good or Easy.
+`apps/web/lib/review.ts` uses ts-fsrs to turn it into the next due date, at least
+a day away. From that date in the user's time zone the problem is listed under
+"Review today", oldest first and three at a time, until it is rated again.
+Problems marked done before ratings existed have no schedule and don't come back.
 
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The scheduled fetch runs a few hours after LeetCode's 00:00 UTC

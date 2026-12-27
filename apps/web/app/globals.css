@@ -168,6 +168,16 @@ input[type="email"] {
   margin-top: 0.75rem;
 }
 
+.ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ratings > span {
+  flex-basis: 100%;
+}
+
 .badge {
   display: inline-block;
   font-size: 0.8rem;
