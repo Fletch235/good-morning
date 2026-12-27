@@ -1,6 +1,5 @@
 -- content_items: shared daily content (e.g. the LeetCode daily), readable by
 -- everyone including signed-out visitors; written only by the fetcher.
--- Apply by pasting into Supabase -> SQL Editor (the Supabase CLI isn't used yet).
 -- Safe to re-run.
 
 -- Mirrors the table that was first created by hand in the Supabase dashboard,

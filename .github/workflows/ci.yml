@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  SUPABASE_CLI_VERSION: 3.8.0
+
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -58,6 +61,12 @@ jobs:
       PGHOST: localhost
       PGUSER: postgres
     steps:
+      # Before checkout: the action runs npm in the workspace, and npm refuses to
+      # run next to our package.json because devEngines asks for pnpm.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
@@ -68,11 +77,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/ci/stubs.sql
 
       - name: Apply migrations
-        run: |
-          for f in supabase/migrations/*.sql; do
-            echo "$f"
-            psql -v ON_ERROR_STOP=1 -f "$f"
-          done
+        run: supabase db push --yes "--remote=postgresql://postgres@localhost:5432/postgres?sslmode=disable"
 
       - name: Check fetcher on_conflict targets
         run: python supabase/ci/check_upserts.py
@@ -83,3 +88,33 @@ jobs:
             echo "$f"
             psql -v ON_ERROR_STOP=1 -f "$f"
           done
+
+  migrate:
+    needs: database
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: migrate
+      cancel-in-progress: false
+    steps:
+      # Before checkout, as in the database job.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - uses: actions/checkout@v5
+
+      - name: Apply migrations
+        run: supabase db push --yes "--remote=$SUPABASE_DB_URL"
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check schema
+        run: node scripts/check-schema.mjs
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}

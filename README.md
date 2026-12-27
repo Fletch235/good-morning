@@ -52,94 +52,47 @@ an existing deployment won't pick them up until it is rebuilt.
 
 ## 2. Database
 
-1. Open Supabase → SQL Editor, paste
-   `supabase/migrations/20261221000000_create_profiles.sql` and run it. It
-   creates `public.profiles`, turns on RLS (users can read and update only their
-   own row) and adds a trigger that creates the row when someone signs up.
-   It is safe to run again.
-2. Paste `supabase/tests/profiles_rls.sql` and run it. It creates two
-   throwaway users inside a transaction, checks that each can see and update
-   only their own profile, then rolls everything back. It should finish with
-   `PASS: profiles RLS behaves as expected` and no error.
-   - Success: the run completes without an error and the PASS notice shows
-     up in the SQL Editor's output / notices area.
-   - Any failed check aborts with an exception whose message starts with
-     `FAIL`, naming what went wrong.
-   - A NOT NULL or constraint error on the `insert into auth.users` line
-     means the test's fake-user insert needs updating for the current
-     Supabase auth schema. It does not mean RLS is wrong.
-3. Paste `supabase/migrations/20261222000000_content_items_public_read.sql`
-   and run it. It makes `public.content_items` (the fetcher's daily content)
-   readable by anyone, including signed-out visitors, so the home page can show
-   it. Writes still need the `service_role` key the fetcher uses: anon and
-   signed-in users only get SELECT.
-4. Paste `supabase/tests/content_items_rls.sql` and run it. It checks that
-   anon and signed-in users can read but not insert, update or delete, and that
-   `service_role` can still write, then rolls everything back. It should finish
-   with `PASS: content_items RLS behaves as expected` and no error.
-5. Paste `supabase/migrations/20261223000000_email_digest.sql` and run it. It
-   adds `profiles.email_digest` (the "Email me each morning" setting, off by
-   default), a random HMAC key in a private schema, and the functions the
-   morning email uses: `email_digest_recipients()` (service_role only) and
-   `unsubscribe_email_digest(token)` (callable signed out). It is safe to run
-   again, and must be re-run after re-running the profiles migration, which
-   resets the column grants.
-6. Paste `supabase/tests/email_digest.sql` and run it. It checks that users can
-   change only their own setting, that only `service_role` can list recipients,
-   and that the unsubscribe link rejects tampered tokens and turns the setting
-   off for a real one, then rolls everything back. It should finish with
-   `PASS: email digest behaves as expected` and no error.
-7. Paste `supabase/migrations/20261226000000_neetcode_progress.sql` and run it.
-   It creates `public.neetcode_progress`, one row per NeetCode 150 problem a
-   user has marked done. Users can read and add only their own rows. It is safe
-   to run again. Until it has run, signed-in users see "Couldn't load your
-   NeetCode problem" in place of the card.
-8. Paste `supabase/migrations/20261227000000_content_progress.sql` and run it.
-   It creates `public.content_progress`, one row per daily content item a user
-   has marked solved. Users can read, add and delete only their own rows. It
-   needs the table from step 3, and it is safe to run again. Until it has run,
-   signed-in users see "Couldn't load your progress" on the LeetCode card in
-   place of the "Mark solved" button.
-9. Paste `supabase/tests/content_progress_rls.sql` and run it. It checks that
-   two users can see, add and delete only their own rows, that they can't set
-   or change the solved time, and that signed-out visitors can't read or write
-   any, then rolls everything back. It should finish with
-   `PASS: content_progress RLS behaves as expected` and no error.
-10. Paste `supabase/migrations/20261228000000_neetcode_review.sql` and run it. It
-    adds `neetcode_progress.review_card`, which holds each problem's review
-    schedule, and lets users update that column on their own rows. It is safe to
-    run again, and must be re-run after re-running step 7, which resets the
-    column grants. Until it has run, signed-in users see "Couldn't load your
-    reviews" on the home page and "Couldn't save" when they mark a problem done.
-11. Paste `supabase/tests/neetcode_progress_rls.sql` and run it. It checks that
-    two users can see and add only their own progress, that they can change only
-    the review schedule and only on their own rows, and that signed-out visitors
-    can't read or write any, then rolls everything back. It should finish with
-    `PASS: neetcode_progress RLS behaves as expected` and no error.
-12. Paste `supabase/migrations/20261229000000_hacker_news.sql` and run it. It
-    lets `public.content_items` hold several rows per source per day, for the
-    three Hacker News stories, and adds a discussion link. It is safe to run
-    again. Run it just before the code that needs it reaches `main`. Until it
-    has run, the new code can't load the home page's daily content, and the
-    daily fetch and email fail. Once it has run, the older LeetCode fetch fails.
-13. Paste `supabase/tests/content_items_rank.sql` and run it. It checks that a
-    day keeps its first three stories when they are saved again, and that the
-    LeetCode daily still has one row per day, then rolls everything back. It
-    should finish with `PASS: content_items unique rule behaves as expected` and
-    no error.
+The schema lives in `supabase/migrations`. To change it, add a new
+`supabase/migrations/<timestamp>_<name>.sql` with a timestamp later than every
+file already there.
 
-The `database` job in CI applies every migration to an empty Postgres, checks
-that each `on_conflict` in `fetcher/*.py` matches a unique index, and runs every
-file in `supabase/tests`. `supabase/ci/stubs.sql` creates and documents the
-Supabase pieces it needs. Never run that file on the hosted database. CI doesn't
-touch the hosted database, so the steps above are still done by hand.
+1. On the pull request, the `database` job in CI applies every migration to an
+   empty Postgres, checks that each `on_conflict` in `fetcher/*.py` matches a
+   unique index, and runs every file in `supabase/tests`.
+2. When the change reaches `main`, the `migrate` job runs `supabase db push`
+   against the hosted database, then `pnpm check:schema`. Supabase records each
+   applied file in `supabase_migrations.schema_migrations`, so a file runs once.
 
-**Check the hosted database.** After running a migration, or after merging a
-change that adds one, run `pnpm check:schema` from an up-to-date `main`. It
-needs only the two §1 values, and names any table or column from
+Don't edit a file that has been applied, because it won't run again. Don't paste
+migrations into SQL Editor, because Supabase won't record them.
+
+If a migration fails, the `migrate` job fails. The last `Applying migration ...`
+line in its log names the file, and that file's changes are rolled back. Files
+before it stay applied. Fix the file and merge, or re-run the job if the cause
+was temporary.
+
+Vercel deploys `main` on merge without waiting for the `migrate` job, so new code
+can be live before its migration, or without it if the job fails.
+
+The `migrate` job needs these in GitHub, besides the fetcher's `SUPABASE_URL`
+secret:
+
+```sh
+gh secret set SUPABASE_DB_URL                     # paste the URI when prompted
+gh variable set NEXT_PUBLIC_SUPABASE_ANON_KEY --body "<anon key from §1>"
+```
+
+`SUPABASE_DB_URL` is the URI from Supabase → Connect → Session pooler, with the
+database password filled in. The direct connection needs IPv6, which GitHub's
+runners don't have.
+
+`supabase/ci/stubs.sql` creates and documents the Supabase pieces that the
+`database` job needs. Never run that file on the hosted database.
+
+**Check the hosted database.** Run `pnpm check:schema` from an up-to-date `main`.
+It needs only the two §1 values, and names any table or column from
 `supabase/migrations` that is missing. It does not check grants, RLS policies or
-functions. `pnpm deploy:vercel` (§8) runs the same check, but Vercel deploys
-`main` on merge whether or not it passes. A migration that adds a
+functions. `pnpm deploy:vercel` (§8) runs the same check. A migration that adds a
 table or column must also add it to `SCHEMA` in `scripts/deploy/schema.mjs`.
 
 The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
@@ -384,11 +337,10 @@ on the todo list).
 
 **Setup**
 
-1. Run the §2 steps 5–6 migration and test.
-2. Create a [Resend](https://resend.com) account and verify a sending domain
+1. Create a [Resend](https://resend.com) account and verify a sending domain
    (Resend → Domains). Until then Resend only delivers mail from
    `onboarding@resend.dev` to the Resend account owner's own address.
-3. Create an API key with sending access (Resend → API Keys) and add it plus
+2. Create an API key with sending access (Resend → API Keys) and add it plus
    two non-secret settings to GitHub:
 
    ```sh

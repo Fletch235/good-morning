@@ -36,6 +36,6 @@ export async function schemaProblem({ fetch, supabaseUrl, anonKey }) {
   if (!missing.length) return null;
   return (
     `The database is missing: ${missing.join(", ")}. ` +
-    "Run the matching file in supabase/migrations in Supabase → SQL Editor (README §2) and re-run."
+    "The migrate job in the latest CI run on main applies supabase/migrations (README §2). Check its log, then re-run this."
   );
 }
