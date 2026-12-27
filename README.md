@@ -123,6 +123,13 @@ marked done. A problem marked done stays on the card until midnight in
 `profiles.timezone` (UTC while that is null), then the next one appears.
 `apps/web/lib/neetcode.ts` works this out on each page load.
 
+`apps/web/data/neetcode-sitemap-slugs.json` holds the sorted
+`/problems/<slug>/question` slugs from https://neetcode.io/sitemap.xml, taken on
+2026-12-27. `apps/web/tests/neetcode-links.test.ts` fails if a `neetcode_slug`
+is not in it. For a slug newer than the snapshot, regenerate the file from the
+sitemap and update this date. The test does not check which problems are in the
+150 or their order.
+
 Marking a problem done asks for a rating: Again, Hard, Good or Easy.
 `apps/web/lib/review.ts` uses ts-fsrs to turn it into the next due date, at least
 a day away. From that date in the user's time zone the problem is listed under
