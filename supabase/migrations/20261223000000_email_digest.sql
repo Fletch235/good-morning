@@ -1,6 +1,5 @@
 -- Morning email digest: opt-in flag, recipient list for the sender, and a
 -- signed unsubscribe link that works without signing in.
--- Apply by pasting into Supabase -> SQL Editor (the Supabase CLI isn't used yet).
 -- Safe to re-run. Run it AFTER 20261221000000_create_profiles.sql, and run it
 -- again whenever that file is re-run: its `revoke all` also drops the
 -- email_digest column grant below.

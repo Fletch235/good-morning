@@ -1,5 +1,4 @@
 -- profiles: one row per signed-in user, keyed by auth.users.id.
--- Apply by pasting into Supabase -> SQL Editor (the Supabase CLI isn't used yet).
 -- Safe to re-run.
 
 create table if not exists public.profiles (
