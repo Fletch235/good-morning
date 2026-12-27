@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient }));
+// The Mark done button calls useRouter(), which needs a mounted Next.js app.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import HomePage from "@/app/page";
 
@@ -36,6 +38,38 @@ async function renderHome(rows: (typeof ROW)[]) {
   return { html, requests };
 }
 
+async function renderSignedIn(progressResponse: Response) {
+  const answers: Record<string, () => Response> = {
+    "/rest/v1/content_items": () => Response.json([ROW]),
+    "/rest/v1/profiles": () => Response.json([{ timezone: "America/Los_Angeles" }]),
+    "/rest/v1/neetcode_progress": () => progressResponse,
+  };
+  const client = createSupabaseClient("https://db.test", "anon-key", {
+    global: {
+      fetch: async (input: RequestInfo | URL) => {
+        const { pathname } = new URL(input instanceof Request ? input.url : input);
+        const answer = answers[pathname];
+        if (answer === undefined) throw new Error(`unexpected request to ${pathname}`);
+        return answer();
+      },
+    },
+  });
+  vi.spyOn(client.auth, "getUser").mockResolvedValue({
+    data: {
+      user: {
+        id: "aaaaaaaa-0000-4000-8000-00000000000a",
+        app_metadata: {},
+        user_metadata: {},
+        aud: "authenticated",
+        created_at: "2026-12-01T00:00:00Z",
+      },
+    },
+    error: null,
+  });
+  createClient.mockResolvedValue(client);
+  return renderToStaticMarkup(await HomePage()).replaceAll("&#x27;", "'");
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
@@ -43,6 +77,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("home page", () => {
@@ -76,5 +111,44 @@ describe("home page", () => {
     const { html } = await renderHome([{ ...ROW, date: "2026-12-22" }]);
     expect(html).toContain("Showing 2026-12-22.");
     expect(html).toContain("Solve on LeetCode");
+  });
+});
+
+describe("NeetCode 150 section", () => {
+  it("shows a new user problem 1 with a link to neetcode.io", async () => {
+    const html = await renderSignedIn(Response.json([]));
+    expect(html).toContain("Arrays &amp; Hashing");
+    expect(html).toContain('Contains Duplicate <span class="badge badge-easy">Easy</span>');
+    const link = html.match(/<a [^>]*>Solve on NeetCode<\/a>/)?.[0];
+    expect(link).toContain('href="https://neetcode.io/problems/duplicate-integer/question"');
+    expect(html).toContain("Mark done</button>");
+    expect(html).toContain("0 of 150 done");
+  });
+
+  it("keeps showing the problem after it is marked done today", async () => {
+    const html = await renderSignedIn(
+      Response.json([{ leetcode_slug: "contains-duplicate", done_at: `${TODAY}T11:00:00Z` }]),
+    );
+    expect(html).toContain("Contains Duplicate");
+    expect(html).toContain("Done for today.");
+    expect(html).not.toContain("Mark done</button>");
+    expect(html).toContain("1 of 150 done");
+  });
+
+  it("shows an error line without hiding the LeetCode card when progress fails to load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const html = await renderSignedIn(
+      Response.json({ code: "PGRST205", message: "table not found" }, { status: 404 }),
+    );
+    expect(html).toContain("Couldn't load your NeetCode problem");
+    expect(html).toContain("Solve on LeetCode");
+  });
+
+  it("shows signed-out visitors one line and a sign-in link", async () => {
+    const { html, requests } = await renderHome([ROW]);
+    expect(html).toContain("Work through the NeetCode 150, one new problem a day.");
+    expect(html).toMatch(/<a href="\/login">Sign in<\/a>/);
+    expect(html).not.toContain("of 150 done");
+    expect(requests.some((url) => url.pathname.endsWith("/neetcode_progress"))).toBe(false);
   });
 });

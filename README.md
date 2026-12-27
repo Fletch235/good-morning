@@ -3,7 +3,8 @@ This is a project that aggregates information that I want to learn more about da
 
 # todo:
 - LeetCode Daily Problem
-- LeetCode Spaced Repetition List
+- LeetCode Spaced Repetition List (one NeetCode 150 problem a day, done, see §2)
+  → bring solved problems back for spaced review
 - System Design Primer
 - Engineering Blog Post
 - Behavioral Question Practice
@@ -88,6 +89,21 @@ an existing deployment won't pick them up until it is rebuilt.
    and that the unsubscribe link rejects tampered tokens and turns the setting
    off for a real one, then rolls everything back. It should finish with
    `PASS: email digest behaves as expected` and no error.
+7. Paste `supabase/migrations/20261226000000_neetcode_progress.sql` and run it.
+   It creates `public.neetcode_progress`, one row per NeetCode 150 problem a
+   user has marked done. Users can read and add only their own rows. It is safe
+   to run again. Until it has run, signed-in users see "Couldn't load your
+   NeetCode problem" in place of the card.
+8. Paste `supabase/tests/neetcode_progress_rls.sql` and run it. It checks that
+   two users can see and add only their own progress, and that signed-out
+   visitors can't read or write any, then rolls everything back. It should
+   finish with `PASS: neetcode_progress RLS behaves as expected` and no error.
+
+The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
+order. A signed-in user's problem for the day is the first one they haven't
+marked done. A problem marked done stays on the card until midnight in
+`profiles.timezone` (UTC while that is null), then the next one appears.
+`apps/web/lib/neetcode.ts` works this out on each page load.
 
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The scheduled fetch runs a few hours after LeetCode's 00:00 UTC
