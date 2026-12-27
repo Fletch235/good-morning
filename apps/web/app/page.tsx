@@ -1,8 +1,9 @@
+import Link from "next/link";
+import NeetCodeCard from "@/components/NeetCodeCard";
 import { getLatestItems, SOURCE_LABELS, todayUtc, type ContentCard } from "@/lib/content";
+import { getNeetCodeToday } from "@/lib/neetcode";
 import { createClient } from "@/lib/supabase/server";
 
-// Public home page: same content signed in or out. Per-user features will
-// hang off the signed-in user's id later.
 // This page is rendered per request (the Supabase server client reads
 // cookies()). Keep it that way: a static build would serve a stale daily item.
 export default async function HomePage() {
@@ -37,6 +38,18 @@ export default async function HomePage() {
           </ul>
         </section>
       )}
+
+      <section>
+        <h2>NeetCode 150</h2>
+        {user ? (
+          <NeetCodeCard userId={user.id} today={await getNeetCodeToday(supabase, user.id)} />
+        ) : (
+          <p className="muted">
+            Work through the NeetCode 150, one new problem a day. <Link href="/login">Sign in</Link>{" "}
+            to start.
+          </p>
+        )}
+      </section>
     </>
   );
 }

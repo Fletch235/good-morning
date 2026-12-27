@@ -22,3 +22,9 @@ export type ContentItem = {
   date: string | null; // YYYY-MM-DD, LeetCode's UTC day
   fetched_at: string | null;
 };
+
+export type NeetCodeProgress = {
+  user_id: string;
+  leetcode_slug: string;
+  done_at: string;
+};
