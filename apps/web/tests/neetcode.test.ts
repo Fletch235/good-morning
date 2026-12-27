@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveTodayFromProgress, NEETCODE_150 } from "@/lib/neetcode";
+import { deriveTodayFromProgress, NEETCODE_150, parseProblem } from "@/lib/neetcode";
 
 const LA = "America/Los_Angeles";
 
@@ -24,6 +24,19 @@ describe("NeetCode 150 list", () => {
       difficulty: expect.stringMatching(/^(Easy|Medium|Hard)$/),
       category: expect.stringMatching(/\S/),
     });
+  });
+});
+
+describe("parseProblem", () => {
+  it("rejects a misspelled difficulty, naming the problem and the value", () => {
+    const row = {
+      neetcode_slug: "two-integer-sum",
+      leetcode_slug: "two-sum",
+      title: "Two Sum",
+      difficulty: "Meduim",
+      category: "Arrays & Hashing",
+    };
+    expect(() => parseProblem(row)).toThrow(/two-sum.*Meduim/);
   });
 });
 

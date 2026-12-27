@@ -39,7 +39,7 @@ describe("scheduleReview", () => {
     for (const [rating, due] of ratings) {
       const next: StoredCard = scheduleReview(card, rating, "UTC", at(now));
       expect(next.due).toBe(due);
-      card = JSON.parse(JSON.stringify(next)) as StoredCard;
+      card = JSON.parse(JSON.stringify(next));
       now = due;
     }
   });

@@ -4,15 +4,27 @@ import type { NeetCodeProgress, Profile } from "@/types/database";
 
 export type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 
+const DIFFICULTIES = ["Easy", "Medium", "Hard"] as const;
+
 export type NeetCodeProblem = {
   neetcode_slug: string;
   leetcode_slug: string;
   title: string;
-  difficulty: "Easy" | "Medium" | "Hard";
+  difficulty: (typeof DIFFICULTIES)[number];
   category: string;
 };
 
-export const NEETCODE_150 = problems as NeetCodeProblem[];
+export function parseProblem(row: (typeof problems)[number]): NeetCodeProblem {
+  const difficulty = DIFFICULTIES.find((d) => d === row.difficulty);
+  if (!difficulty) {
+    throw new Error(
+      `neetcode150.json: ${row.leetcode_slug} has unknown difficulty "${row.difficulty}"`,
+    );
+  }
+  return { ...row, difficulty };
+}
+
+export const NEETCODE_150 = problems.map(parseProblem);
 
 type Progress = Pick<NeetCodeProgress, "leetcode_slug" | "done_at">;
 

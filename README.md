@@ -190,8 +190,13 @@ up custom SMTP.
 pnpm install
 pnpm dev        # http://localhost:3000
 pnpm typecheck  # tsc --noEmit
+pnpm lint       # eslint
 pnpm build      # production build
 ```
+
+typescript-eslint does not support TypeScript 7 yet, so `apps/web` installs two
+versions. `typescript` is an alias for TypeScript 6, which ESLint and other tools
+that import it use. `@typescript/native` is TypeScript 7, which provides `tsc`.
 
 `pnpm build` needs the §1 variables too (they are inlined at build time).
 Without them it fails while prerendering `/` with "Missing
