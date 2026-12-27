@@ -128,6 +128,12 @@ an existing deployment won't pick them up until it is rebuilt.
     should finish with `PASS: content_items unique rule behaves as expected` and
     no error.
 
+The `database` job in CI applies every migration to an empty Postgres, checks
+that each `on_conflict` in `fetcher/*.py` matches a unique index, and runs every
+file in `supabase/tests`. `supabase/ci/stubs.sql` creates and documents the
+Supabase pieces it needs. Never run that file on the hosted database. CI doesn't
+touch the hosted database, so the steps above are still done by hand.
+
 **Check the hosted database.** After running a migration, or after merging a
 change that adds one, run `pnpm deploy:vercel --dry-run` from an up-to-date
 `main`. It names any missing table or column and stops. Once the database

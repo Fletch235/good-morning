@@ -37,3 +37,49 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        # -h localhost: while it initializes, the image runs a temporary server
+        # on the Unix socket only, which a plain pg_isready reports as ready.
+        options: >-
+          --health-cmd "pg_isready -h localhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+
+      - name: Create Supabase stubs
+        run: psql -v ON_ERROR_STOP=1 -f supabase/ci/stubs.sql
+
+      - name: Apply migrations
+        run: |
+          for f in supabase/migrations/*.sql; do
+            echo "$f"
+            psql -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Check fetcher on_conflict targets
+        run: python supabase/ci/check_upserts.py
+
+      - name: Run SQL tests
+        run: |
+          for f in supabase/tests/*.sql; do
+            echo "$f"
+            psql -v ON_ERROR_STOP=1 -f "$f"
+          done
