@@ -38,11 +38,18 @@ async function renderHome(rows: (typeof ROW)[]) {
   return { html, requests };
 }
 
-async function renderSignedIn(progressResponse: Response) {
+async function renderSignedIn({
+  neetcodeProgress = Response.json([]),
+  contentProgress = Response.json([]),
+}: {
+  neetcodeProgress?: Response;
+  contentProgress?: Response;
+} = {}) {
   const answers: Record<string, () => Response> = {
     "/rest/v1/content_items": () => Response.json([ROW]),
     "/rest/v1/profiles": () => Response.json([{ timezone: "America/Los_Angeles" }]),
-    "/rest/v1/neetcode_progress": () => progressResponse,
+    "/rest/v1/neetcode_progress": () => neetcodeProgress,
+    "/rest/v1/content_progress": () => contentProgress,
   };
   const client = createSupabaseClient("https://db.test", "anon-key", {
     global: {
@@ -114,9 +121,48 @@ describe("home page", () => {
   });
 });
 
+describe("solved state on the LeetCode card", () => {
+  it("shows a signed-in user a Mark solved button", async () => {
+    const html = await renderSignedIn();
+    expect(html).toContain("Mark solved</button>");
+    expect(html).not.toContain("Undo</button>");
+  });
+
+  it("shows a stored solve with an undo button", async () => {
+    const html = await renderSignedIn({
+      contentProgress: Response.json([{ content_item_id: ROW.id }]),
+    });
+    expect(html).toContain("Solved.");
+    expect(html).toContain("Undo</button>");
+    expect(html).not.toContain("Mark solved</button>");
+  });
+
+  it("still renders the card when the progress table doesn't exist", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const html = await renderSignedIn({
+      contentProgress: Response.json(
+        { code: "PGRST205", message: "table not found" },
+        { status: 404 },
+      ),
+    });
+    expect(html).toContain(ROW.title);
+    expect(html).toContain("Solve on LeetCode");
+    expect(html).toContain("Contains Duplicate");
+    expect(html).toContain("Couldn't load your progress. Try again later.");
+    expect(html).not.toContain("Mark solved");
+  });
+
+  it("shows signed-out visitors a sign-in link and no button", async () => {
+    const { html, requests } = await renderHome([ROW]);
+    expect(html).toContain('<a href="/login">Sign in to track your progress</a>');
+    expect(html).not.toContain("Mark solved");
+    expect(requests.some((url) => url.pathname.endsWith("/content_progress"))).toBe(false);
+  });
+});
+
 describe("NeetCode 150 section", () => {
   it("shows a new user problem 1 with a link to neetcode.io", async () => {
-    const html = await renderSignedIn(Response.json([]));
+    const html = await renderSignedIn();
     expect(html).toContain("Arrays &amp; Hashing");
     expect(html).toContain('Contains Duplicate <span class="badge badge-easy">Easy</span>');
     const link = html.match(/<a [^>]*>Solve on NeetCode<\/a>/)?.[0];
@@ -126,9 +172,11 @@ describe("NeetCode 150 section", () => {
   });
 
   it("keeps showing the problem after it is marked done today", async () => {
-    const html = await renderSignedIn(
-      Response.json([{ leetcode_slug: "contains-duplicate", done_at: `${TODAY}T11:00:00Z` }]),
-    );
+    const html = await renderSignedIn({
+      neetcodeProgress: Response.json([
+        { leetcode_slug: "contains-duplicate", done_at: `${TODAY}T11:00:00Z` },
+      ]),
+    });
     expect(html).toContain("Contains Duplicate");
     expect(html).toContain("Done for today.");
     expect(html).not.toContain("Mark done</button>");
@@ -137,9 +185,12 @@ describe("NeetCode 150 section", () => {
 
   it("shows an error line without hiding the LeetCode card when progress fails to load", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const html = await renderSignedIn(
-      Response.json({ code: "PGRST205", message: "table not found" }, { status: 404 }),
-    );
+    const html = await renderSignedIn({
+      neetcodeProgress: Response.json(
+        { code: "PGRST205", message: "table not found" },
+        { status: 404 },
+      ),
+    });
     expect(html).toContain("Couldn't load your NeetCode problem");
     expect(html).toContain("Solve on LeetCode");
   });

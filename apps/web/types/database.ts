@@ -28,3 +28,9 @@ export type NeetCodeProgress = {
   leetcode_slug: string;
   done_at: string;
 };
+
+export type ContentProgress = {
+  user_id: string;
+  content_item_id: number;
+  solved_at: string;
+};

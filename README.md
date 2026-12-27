@@ -98,6 +98,17 @@ an existing deployment won't pick them up until it is rebuilt.
    two users can see and add only their own progress, and that signed-out
    visitors can't read or write any, then rolls everything back. It should
    finish with `PASS: neetcode_progress RLS behaves as expected` and no error.
+9. Paste `supabase/migrations/20261227000000_content_progress.sql` and run it.
+   It creates `public.content_progress`, one row per daily content item a user
+   has marked solved. Users can read, add and delete only their own rows. It
+   needs the table from step 3, and it is safe to run again. Until it has run,
+   signed-in users see "Couldn't load your progress" on the LeetCode card in
+   place of the "Mark solved" button.
+10. Paste `supabase/tests/content_progress_rls.sql` and run it. It checks that
+    two users can see, add and delete only their own rows, that they can't set
+    or change the solved time, and that signed-out visitors can't read or write
+    any, then rolls everything back. It should finish with
+    `PASS: content_progress RLS behaves as expected` and no error.
 
 The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
 order. A signed-in user's problem for the day is the first one they haven't

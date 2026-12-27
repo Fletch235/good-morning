@@ -1,7 +1,9 @@
 import Link from "next/link";
 import NeetCodeCard from "@/components/NeetCodeCard";
+import SolvedToggle from "@/components/SolvedToggle";
 import { getLatestItems, SOURCE_LABELS, todayUtc, type ContentCard } from "@/lib/content";
 import { getNeetCodeToday } from "@/lib/neetcode";
+import { getSolvedProgress, type SolvedProgress } from "@/lib/progress";
 import { createClient } from "@/lib/supabase/server";
 
 // This page is rendered per request (the Supabase server client reads
@@ -14,6 +16,11 @@ export default async function HomePage() {
 
   // Reads with the anon key under RLS (public SELECT policy on content_items).
   const { date, items, error } = await getLatestItems(supabase);
+  const progress = await getSolvedProgress(
+    supabase,
+    user?.id,
+    items.map((item) => item.id),
+  );
 
   return (
     <>
@@ -33,7 +40,7 @@ export default async function HomePage() {
           ) : null}
           <ul className="cards">
             {items.map((item) => (
-              <ContentCardItem key={item.id} item={item} />
+              <ContentCardItem key={item.id} item={item} progress={progress} />
             ))}
           </ul>
         </section>
@@ -54,7 +61,7 @@ export default async function HomePage() {
   );
 }
 
-function ContentCardItem({ item }: { item: ContentCard }) {
+function ContentCardItem({ item, progress }: { item: ContentCard; progress: SolvedProgress }) {
   const tags = item.tags ?? [];
   // Only link to https URLs: a defensive check on what's stored.
   const canLink = item.url.startsWith("https://");
@@ -83,9 +90,27 @@ function ContentCardItem({ item }: { item: ContentCard }) {
             rel="noopener noreferrer"
           >
             Solve on LeetCode
-          </a>
+          </a>{" "}
+          <SolvedControl itemId={item.id} progress={progress} />
         </div>
       ) : null}
     </li>
   );
+}
+
+function SolvedControl({ itemId, progress }: { itemId: number; progress: SolvedProgress }) {
+  switch (progress.status) {
+    case "signedOut":
+      return <Link href="/login">Sign in to track your progress</Link>;
+    case "error":
+      return <p className="error small">Couldn&apos;t load your progress. Try again later.</p>;
+    case "loaded":
+      return (
+        <SolvedToggle
+          userId={progress.userId}
+          itemId={itemId}
+          initialSolved={progress.solvedIds.has(itemId)}
+        />
+      );
+  }
 }
