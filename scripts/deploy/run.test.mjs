@@ -18,7 +18,13 @@ const json = (body, status = 200) =>
  * An in-memory Vercel (plus Supabase Management API and production domains).
  * Records every request so tests can count mutations and inspect bodies.
  */
-function fakeWorld({ projects = [], deployments = [], supabaseAuth = null, encryptedList = false } = {}) {
+function fakeWorld({
+  projects = [],
+  deployments = [],
+  supabaseAuth = null,
+  encryptedList = false,
+  authSettings = () => json({ external: { google: true } }),
+} = {}) {
   const state = {
     projects: structuredClone(projects),
     deployments: structuredClone(deployments),
@@ -44,6 +50,10 @@ function fakeWorld({ projects = [], deployments = [], supabaseAuth = null, encry
       if (method === "GET") return json(state.supabaseAuth);
       Object.assign(state.supabaseAuth, body);
       return json(state.supabaseAuth);
+    }
+    if (u.pathname === "/auth/v1/settings") {
+      assert.equal(init.headers?.apikey, ANON_KEY);
+      return authSettings();
     }
     if (u.host !== "api.vercel.com") {
       // A production domain: public ones answer 200, everything else is SSO-gated.
@@ -227,6 +237,8 @@ test("fresh account: creates, configures and deploys; second run changes nothing
   assert.match(first.out, /Production URL: https:\/\/good-morning-x1y2\.vercel\.app/);
   assert.match(first.out, /Supabase Redirect URLs.*http:\/\/localhost:3000\/\*\*, https:\/\/good-morning-x1y2\.vercel\.app\/\*\*/);
   assert.ok(fs.store.get("|repo|.vercel|project.json").includes(project.id));
+  assert.ok(first.requests.some((r) => r.host === new URL(SUPABASE_URL).host && r.path === "/auth/v1/settings"));
+  assert.match(first.out, /Google sign-in is enabled/);
   assertOnlyAllowedEnvWrites(first.requests);
   assertNoSecretsLogged(first.out);
 
@@ -397,4 +409,23 @@ test("existing integration project, production READY at HEAD: adds Preview vars 
   assert.deepEqual(second.mutations, []);
   assert.match(second.out, /Smoke test passed/);
   assert.match(second.out, /No changes made\./);
+});
+
+test("Google sign-in disabled: still prints the Supabase URLs, then fails and says where to enable it", async () => {
+  const world = fakeWorld({ authSettings: () => json({ external: { google: false } }) });
+  const res = await runWith(world, fakeFs({ [ENV_LOCAL]: goodEnvLocal }));
+  assert.equal(res.code, 1, res.out);
+  assert.match(res.out, /Google sign-in is disabled/);
+  assert.match(res.out, /Supabase → Authentication → Providers → Google/);
+  assert.match(res.out, /Supabase Site URL: https:\/\/good-morning-x1y2\.vercel\.app/);
+  assertNoSecretsLogged(res.out);
+});
+
+test("unreadable auth settings: the deploy fails without claiming Google is disabled", async () => {
+  const world = fakeWorld({ authSettings: () => json({ message: "Invalid API key" }, 401) });
+  const res = await runWith(world, fakeFs({ [ENV_LOCAL]: goodEnvLocal }));
+  assert.equal(res.code, 1, res.out);
+  assert.match(res.out, /Couldn't verify Google sign-in.*401/);
+  assert.doesNotMatch(res.out, /disabled/);
+  assertNoSecretsLogged(res.out);
 });
