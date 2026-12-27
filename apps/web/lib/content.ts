@@ -25,6 +25,10 @@ export function todayUtc(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
+export function isHttpsUrl(url: string): boolean {
+  return url.startsWith("https://");
+}
+
 // Finds the newest leetcode_daily date that is <= today (UTC), then loads every
 // item for that date, whatever its source.
 //
@@ -68,4 +72,41 @@ export async function getLatestItems(supabase: ServerSupabase): Promise<LatestIt
   }
 
   return { date: latest.date, items: items ?? [], error: false };
+}
+
+export const ARCHIVE_PAGE_SIZE = 30;
+
+export type ArchivePage = {
+  items: Pick<ContentItem, "id" | "url" | "title" | "difficulty" | "date">[];
+  hasOlder: boolean;
+  error: boolean;
+};
+
+export async function getArchivePage(
+  supabase: ServerSupabase,
+  page: number,
+): Promise<ArchivePage> {
+  const from = (page - 1) * ARCHIVE_PAGE_SIZE;
+  const { data, error } = await supabase
+    .from("content_items")
+    .select("id, url, title, difficulty, date")
+    .eq("source", "leetcode_daily")
+    .not("date", "is", null)
+    .lte("date", todayUtc())
+    .order("date", { ascending: false })
+    // Inclusive, so this asks for one row more than a page: if it comes back,
+    // there is an older page.
+    .range(from, from + ARCHIVE_PAGE_SIZE)
+    .overrideTypes<ArchivePage["items"], { merge: false }>();
+
+  if (error) {
+    console.error("content_items: failed to load the archive", error);
+    return { items: [], hasOlder: false, error: true };
+  }
+
+  return {
+    items: data.slice(0, ARCHIVE_PAGE_SIZE),
+    hasOlder: data.length > ARCHIVE_PAGE_SIZE,
+    error: false,
+  };
 }

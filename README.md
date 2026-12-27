@@ -132,7 +132,8 @@ Problems marked done before ratings existed have no schedule and don't come back
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The scheduled fetch runs a few hours after LeetCode's 00:00 UTC
 rollover, so early in the UTC day you'll see yesterday's set with a short note
-until the new one arrives.
+until the new one arrives. `/archive` lists past daily problems, newest first,
+30 per page, and is open to everyone.
 
 The browser's time zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
 is saved to `profiles.timezone` by the web app the first time you're signed in.
