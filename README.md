@@ -144,20 +144,22 @@ A database trigger can't see the browser.
 sets them itself when `SUPABASE_ACCESS_TOKEN` is set. To set them by hand, go to
 Supabase → Authentication → URL Configuration:
 
-- **Site URL**: the production URL, `https://web-three-eosin-82.vercel.app`.
+- **Site URL**: the production URL, `https://morning.fletcherstuart.com`.
 - **Redirect URLs**: add `http://localhost:3000/**` and
-  `https://web-three-eosin-82.vercel.app/**`. Supabase only redirects back to
+  `https://morning.fletcherstuart.com/**`. Supabase only redirects back to
   URLs on this list. Optionally add
   `https://*-fletchstugmailcoms-projects.vercel.app/**` so sign-in also works
   on preview deployments. Those sit behind Vercel's login, so only team members
   can open them.
 
 The site is hosted on Vercel as project `good-morning` (team
-`fletchstugmailcoms-projects`). `https://web-three-eosin-82.vercel.app` is its
-public production alias: `good-morning.vercel.app` belongs to someone else.
-Site URL matters even locally: the optional §5 email template builds links
-from `{{ .SiteURL }}`, and Supabase falls back to Site URL when a redirect
-isn't on the allow-list.
+`fletchstugmailcoms-projects`), and production is
+`https://morning.fletcherstuart.com`. The older alias
+`https://web-three-eosin-82.vercel.app` still serves it. Keep
+`https://web-three-eosin-82.vercel.app/**` on the redirect list only if sign-in
+should work from that address too. Site URL matters even locally: the optional
+§5 email template builds links from `{{ .SiteURL }}`, and Supabase falls back to
+Site URL when a redirect isn't on the allow-list.
 
 ## 4. Google sign-in
 
