@@ -30,6 +30,7 @@ import {
   supabaseAuthTargets,
   supabaseProjectRef,
 } from "./lib.mjs";
+import { schemaProblem } from "./schema.mjs";
 
 const KNOWN_FLAGS = new Set(["--dry-run", "--replace-unreadable"]);
 const POLL_INTERVAL_MS = 5_000;
@@ -161,6 +162,17 @@ export async function run(deps) {
       for (const e of errors) log(`  - ${e}`);
       return 1;
     }
+
+    const missingSchema = await schemaProblem({
+      fetch,
+      supabaseUrl: values.NEXT_PUBLIC_SUPABASE_URL,
+      anonKey: values.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    });
+    if (missingSchema) {
+      log(`Stopping before any change. ${missingSchema}`);
+      return 1;
+    }
+    log("The database has every expected table and column.");
 
     let auth;
     try {

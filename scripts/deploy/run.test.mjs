@@ -24,6 +24,7 @@ function fakeWorld({
   supabaseAuth = null,
   encryptedList = false,
   authSettings = () => json({ external: { google: true } }),
+  rest = () => json({ code: "42501" }, 401),
 } = {}) {
   const state = {
     projects: structuredClone(projects),
@@ -54,6 +55,10 @@ function fakeWorld({
     if (u.pathname === "/auth/v1/settings") {
       assert.equal(init.headers?.apikey, ANON_KEY);
       return authSettings();
+    }
+    if (u.pathname.startsWith("/rest/v1/")) {
+      assert.equal(init.headers?.apikey, ANON_KEY);
+      return rest(u.pathname.slice("/rest/v1/".length));
     }
     if (u.host !== "api.vercel.com") {
       // A production domain: public ones answer 200, everything else is SSO-gated.
@@ -428,4 +433,18 @@ test("unreadable auth settings: the deploy fails without claiming Google is disa
   assert.match(res.out, /Couldn't verify Google sign-in.*401/);
   assert.doesNotMatch(res.out, /disabled/);
   assertNoSecretsLogged(res.out);
+});
+
+test("an unapplied migration stops the run, dry or not, before Vercel is called", async () => {
+  const world = fakeWorld({
+    rest: (table) => json({ code: table === "content_progress" ? "PGRST205" : "42501" }, table === "content_progress" ? 404 : 401),
+  });
+  const fs = fakeFs({ [ENV_LOCAL]: goodEnvLocal });
+  for (const argv of [["--dry-run"], []]) {
+    const res = await runWith(world, fs, { argv });
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /missing: table content_progress\./);
+    assert.ok(!res.requests.some((r) => r.host === "api.vercel.com"), "no Vercel request");
+    assertNoSecretsLogged(res.out);
+  }
 });
