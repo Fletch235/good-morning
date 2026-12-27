@@ -71,6 +71,35 @@ function vercelClient({ fetch, token, teamId }) {
   };
 }
 
+async function googleSignInProblem({ fetch, supabaseUrl, anonKey }) {
+  let settings;
+  try {
+    const res = await fetch(new URL("/auth/v1/settings", supabaseUrl), { headers: { apikey: anonKey } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    settings = await res.json();
+  } catch (err) {
+    return (
+      `Couldn't verify Google sign-in: reading Supabase /auth/v1/settings failed (${err.message}). ` +
+      "Check NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY and re-run."
+    );
+  }
+  if (settings?.external?.google === true) return null;
+  return (
+    'Google sign-in is disabled, so "Continue with Google" on /login will fail. ' +
+    "Enable it in Supabase → Authentication → Providers → Google (README §4) and re-run."
+  );
+}
+
+function reportAuthUrls({ log, prodUrl, supabaseDone }) {
+  const { siteUrl, redirects } = supabaseAuthTargets(prodUrl);
+  log(`\nProduction URL: ${prodUrl}`);
+  log(`Supabase Site URL: ${siteUrl}`);
+  log(`Supabase Redirect URLs (keep any others): ${redirects.join(", ")}`);
+  if (!supabaseDone) {
+    log("Set these in Supabase → Authentication → URL Configuration (or set SUPABASE_ACCESS_TOKEN and re-run).");
+  }
+}
+
 function scopeFromEnv(env) {
   if (env.VERCEL_TEAM_ID) return env.VERCEL_TEAM_ID;
   if (env.VERCEL_ORG_ID?.startsWith("team_")) return env.VERCEL_ORG_ID;
@@ -394,7 +423,6 @@ export async function run(deps) {
     log(`Smoke test passed: ${SMOKE_PATHS.join(", ")} return 200 on ${prodUrl}.`);
 
     // Supabase auth URLs.
-    const { siteUrl, redirects } = supabaseAuthTargets(prodUrl);
     const ref = supabaseProjectRef(values.NEXT_PUBLIC_SUPABASE_URL);
     let supabaseDone = false;
     if (env.SUPABASE_ACCESS_TOKEN && ref) {
@@ -420,14 +448,20 @@ export async function run(deps) {
       log("SUPABASE_ACCESS_TOKEN is set, but the project ref can't be read from NEXT_PUBLIC_SUPABASE_URL (custom domain?), so set the URLs by hand.");
     }
 
-    log(`\nProduction URL: ${prodUrl}`);
-    log(`Supabase Site URL: ${siteUrl}`);
-    log(`Supabase Redirect URLs (keep any others): ${redirects.join(", ")}`);
-    if (!supabaseDone) {
-      log("Set these in Supabase → Authentication → URL Configuration (or set SUPABASE_ACCESS_TOKEN and re-run).");
-    }
     log(`Only ${ALLOWED_KEYS.join(" and ")} are managed by this script.`);
     log(changes === 0 ? "No changes made." : `${changes} change${changes === 1 ? "" : "s"} made.`);
+
+    reportAuthUrls({ log, prodUrl, supabaseDone });
+    const problem = await googleSignInProblem({
+      fetch,
+      supabaseUrl: values.NEXT_PUBLIC_SUPABASE_URL,
+      anonKey: values.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    });
+    if (problem) {
+      log(`\n${problem}`);
+      return 1;
+    }
+    log("Google sign-in is enabled.");
     return 0;
   }
 }

@@ -284,6 +284,9 @@ What it does:
    set (§3). With `SUPABASE_ACCESS_TOKEN` set (from
    https://supabase.com/dashboard/account/tokens) it sets them itself. It keeps
    your existing redirect entries.
+8. Reads Supabase's `/auth/v1/settings` and exits with an error if Google
+   sign-in is not enabled (§4) or the settings can't be read. The deployment is
+   already live at that point.
 
 A second run with nothing changed makes no changes, still runs the smoke test,
 and ends with `No changes made.`
