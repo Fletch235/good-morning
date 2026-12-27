@@ -9,6 +9,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import HomePage from "@/app/page";
+import { scheduleReview } from "@/lib/review";
 
 const TODAY = "2026-12-23";
 const URL_STORED = "https://leetcode.com/problems/total-appeal-of-a-string/";
@@ -40,24 +41,27 @@ async function renderHome(rows: (typeof ROW)[]) {
 
 async function renderSignedIn({
   neetcodeProgress = Response.json([]),
+  dueReviews = Response.json([]),
   contentProgress = Response.json([]),
 }: {
   neetcodeProgress?: Response;
+  dueReviews?: Response;
   contentProgress?: Response;
 } = {}) {
-  const answers: Record<string, () => Response> = {
+  const answers: Record<string, (query: URLSearchParams) => Response> = {
     "/rest/v1/content_items": () => Response.json([ROW]),
     "/rest/v1/profiles": () => Response.json([{ timezone: "America/Los_Angeles" }]),
-    "/rest/v1/neetcode_progress": () => neetcodeProgress,
+    "/rest/v1/neetcode_progress": (query) =>
+      query.get("select")?.includes("review_card") ? dueReviews : neetcodeProgress,
     "/rest/v1/content_progress": () => contentProgress,
   };
   const client = createSupabaseClient("https://db.test", "anon-key", {
     global: {
       fetch: async (input: RequestInfo | URL) => {
-        const { pathname } = new URL(input instanceof Request ? input.url : input);
+        const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
         const answer = answers[pathname];
         if (answer === undefined) throw new Error(`unexpected request to ${pathname}`);
-        return answer();
+        return answer(searchParams);
       },
     },
   });
@@ -201,5 +205,53 @@ describe("NeetCode 150 section", () => {
     expect(html).toMatch(/<a href="\/login">Sign in<\/a>/);
     expect(html).not.toContain("of 150 done");
     expect(requests.some((url) => url.pathname.endsWith("/neetcode_progress"))).toBe(false);
+  });
+});
+
+describe("Review today section", () => {
+  const review = (leetcode_slug: string, ratedAt: string) => ({
+    leetcode_slug,
+    review_card: scheduleReview(null, "Again", "UTC", new Date(ratedAt)),
+  });
+
+  it("lists the three oldest due problems, oldest first, with rating buttons", async () => {
+    const html = await renderSignedIn({
+      dueReviews: Response.json([
+        review("valid-anagram", "2026-12-21T12:00:00Z"),
+        review("two-sum", "2026-12-19T12:00:00Z"),
+        review("group-anagrams", "2026-12-20T12:00:00Z"),
+        review("contains-duplicate", "2026-12-18T12:00:00Z"),
+      ]),
+    });
+    const section = html.match(/<h2>Review today<\/h2>.*?<\/section>/s)?.[0] ?? "";
+    const titles = [...section.matchAll(/<div class="card-title">(.*?) <span/g)].map((m) => m[1]);
+    expect(titles).toEqual(["Contains Duplicate", "Two Sum", "Group Anagrams"]);
+    expect(section.match(/Good<\/button>/g)).toHaveLength(3);
+  });
+
+  it("is hidden when nothing is due yet", async () => {
+    const html = await renderSignedIn({
+      dueReviews: Response.json([review("two-sum", `${TODAY}T11:00:00Z`)]),
+    });
+    expect(html).toContain("NeetCode 150");
+    expect(html).not.toContain("Review today");
+  });
+
+  it("is hidden for signed-out visitors", async () => {
+    const { html } = await renderHome([ROW]);
+    expect(html).not.toContain("Review today");
+  });
+
+  it("shows an error line without hiding the other cards when reviews fail to load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const html = await renderSignedIn({
+      dueReviews: Response.json(
+        { code: "42703", message: "column neetcode_progress.review_card does not exist" },
+        { status: 400 },
+      ),
+    });
+    expect(html).toContain("Couldn't load your reviews. Try again later.");
+    expect(html).toContain("Mark done</button>");
+    expect(html).toContain("Solve on LeetCode");
   });
 });

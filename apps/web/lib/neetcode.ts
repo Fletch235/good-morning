@@ -2,7 +2,7 @@ import problems from "@/data/neetcode150.json";
 import type { createClient } from "@/lib/supabase/server";
 import type { NeetCodeProgress, Profile } from "@/types/database";
 
-type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
+export type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 
 export type NeetCodeProblem = {
   neetcode_slug: string;
@@ -21,7 +21,7 @@ export type NeetCodeToday =
   | { status: "finished"; doneCount: number }
   | { status: "open" | "doneToday"; problem: NeetCodeProblem; doneCount: number };
 
-function localDate(timezone: string | null, now: Date): string {
+export function localDate(timezone: string | null, now: Date): string {
   const format = (timeZone: string) =>
     new Intl.DateTimeFormat("en-CA", {
       timeZone,
@@ -58,16 +58,20 @@ export function deriveTodayFromProgress(
   return { status: "finished", doneCount };
 }
 
+export function selectTimezone(supabase: ServerSupabase, userId: string) {
+  return supabase
+    .from("profiles")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle<Pick<Profile, "timezone">>();
+}
+
 export async function getNeetCodeToday(
   supabase: ServerSupabase,
   userId: string,
 ): Promise<NeetCodeToday> {
   const [profile, progress] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("timezone")
-      .eq("id", userId)
-      .maybeSingle<Pick<Profile, "timezone">>(),
+    selectTimezone(supabase, userId),
     supabase
       .from("neetcode_progress")
       .select("leetcode_slug, done_at")

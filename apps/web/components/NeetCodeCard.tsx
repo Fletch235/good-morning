@@ -1,13 +1,8 @@
 import MarkDoneButton from "@/components/MarkDoneButton";
+import ProblemCard from "@/components/ProblemCard";
 import { NEETCODE_150, type NeetCodeToday } from "@/lib/neetcode";
 
-export default function NeetCodeCard({
-  userId,
-  today,
-}: {
-  userId: string;
-  today: NeetCodeToday;
-}) {
+export default function NeetCodeCard({ today }: { today: NeetCodeToday }) {
   if (today.status === "error") {
     return <p className="error">Couldn&apos;t load your NeetCode problem. Try again later.</p>;
   }
@@ -25,34 +20,12 @@ export default function NeetCodeCard({
 
   const { problem } = today;
   return (
-    <div className="card">
-      <div className="muted small">{problem.category}</div>
-      <div className="card-title">
-        {problem.title}{" "}
-        <span className={`badge badge-${problem.difficulty.toLowerCase()}`}>
-          {problem.difficulty}
-        </span>
-      </div>
-      <div className="muted small">{progress}</div>
-      <div className="card-action">
-        <a
-          className="button button-primary"
-          href={`https://neetcode.io/problems/${problem.neetcode_slug}/question`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Solve on NeetCode
-        </a>{" "}
-        {today.status === "doneToday" ? (
-          <span className="muted small">Done for today.</span>
-        ) : (
-          <MarkDoneButton
-            key={problem.leetcode_slug}
-            userId={userId}
-            leetcodeSlug={problem.leetcode_slug}
-          />
-        )}
-      </div>
-    </div>
+    <ProblemCard problem={problem} progress={progress}>
+      {today.status === "doneToday" ? (
+        <span className="muted small">Done for today.</span>
+      ) : (
+        <MarkDoneButton key={problem.leetcode_slug} leetcodeSlug={problem.leetcode_slug} />
+      )}
+    </ProblemCard>
   );
 }

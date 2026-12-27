@@ -1,9 +1,11 @@
 import Link from "next/link";
 import NeetCodeCard from "@/components/NeetCodeCard";
+import ReviewToday from "@/components/ReviewToday";
 import SolvedToggle from "@/components/SolvedToggle";
 import { getLatestItems, SOURCE_LABELS, todayUtc, type ContentCard } from "@/lib/content";
 import { getNeetCodeToday } from "@/lib/neetcode";
 import { getSolvedProgress, type SolvedProgress } from "@/lib/progress";
+import { getDueReviews } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 
 // This page is rendered per request (the Supabase server client reads
@@ -21,6 +23,9 @@ export default async function HomePage() {
     user?.id,
     items.map((item) => item.id),
   );
+  const [neetCodeToday, reviews] = user
+    ? await Promise.all([getNeetCodeToday(supabase, user.id), getDueReviews(supabase, user.id)])
+    : [null, null];
 
   return (
     <>
@@ -46,10 +51,12 @@ export default async function HomePage() {
         </section>
       )}
 
+      {reviews ? <ReviewToday reviews={reviews} /> : null}
+
       <section>
         <h2>NeetCode 150</h2>
-        {user ? (
-          <NeetCodeCard userId={user.id} today={await getNeetCodeToday(supabase, user.id)} />
+        {neetCodeToday ? (
+          <NeetCodeCard today={neetCodeToday} />
         ) : (
           <p className="muted">
             Work through the NeetCode 150, one new problem a day. <Link href="/login">Sign in</Link>{" "}
