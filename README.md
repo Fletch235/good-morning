@@ -355,7 +355,8 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 
 ## 9. Morning email
 
-Signed-in users can tick **Email me each morning** in the header menu. After
+Signed-in users can tick **Email me each morning** in the header menu, or on
+the home page while the email is off. After
 the daily fetch, the `Send morning email` step in
 `.github/workflows/daily.yml` runs `fetcher/send_digest.py`, which emails each
 of them today's problem (title, difficulty, link), then the Hacker News stories

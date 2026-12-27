@@ -1,4 +1,5 @@
 import Link from "next/link";
+import EmailDigestToggle from "@/components/EmailDigestToggle";
 import HackerNewsCard from "@/components/HackerNewsCard";
 import NeetCodeCard from "@/components/NeetCodeCard";
 import ProblemTitle from "@/components/ProblemTitle";
@@ -15,6 +16,7 @@ import { getNeetCodeToday } from "@/lib/neetcode";
 import { getSolvedProgress, type SolvedProgress } from "@/lib/progress";
 import { getDueReviews } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
+import type { Profile } from "@/types/database";
 
 // This page is rendered per request (the Supabase server client reads
 // cookies()). Keep it that way: a static build would serve a stale daily item.
@@ -33,15 +35,25 @@ export default async function HomePage() {
   );
   const stories = items.filter((item) => item.source === "hackernews");
   const otherItems = items.filter((item) => item.source !== "hackernews");
-  const [neetCodeToday, reviews] = user
-    ? await Promise.all([getNeetCodeToday(supabase, user.id), getDueReviews(supabase, user.id)])
-    : [null, null];
+  const [neetCodeToday, reviews, offerEmail] = user
+    ? await Promise.all([
+        getNeetCodeToday(supabase, user.id),
+        getDueReviews(supabase, user.id),
+        hasEmailOff(supabase, user.id),
+      ])
+    : [null, null, false];
 
   return (
     <>
       <h1>Good Morning</h1>
-      <p>Your daily dose of practice for becoming a better software engineer.</p>
-      {user?.email ? <p className="muted">Signed in as {user.email}</p> : null}
+      {user ? (
+        <>
+          <p>Your daily dose of practice for becoming a better software engineer.</p>
+          {offerEmail ? <EmailDigestToggle userId={user.id} initial={false} /> : null}
+        </>
+      ) : (
+        <SignUpPitch />
+      )}
 
       {error ? (
         <p className="error">Couldn&apos;t load today&apos;s content. Try again later.</p>
@@ -79,6 +91,37 @@ export default async function HomePage() {
           </p>
         )}
       </section>
+    </>
+  );
+}
+
+async function hasEmailOff(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("email_digest")
+    .eq("id", userId)
+    .maybeSingle<Pick<Profile, "email_digest">>();
+  if (error) console.error("Could not load email preference:", error.message);
+  return data?.email_digest === false;
+}
+
+function SignUpPitch() {
+  return (
+    <>
+      <p>Daily practice for developers preparing for software engineering interviews.</p>
+      <p>With a free account:</p>
+      <ul>
+        <li>Mark the LeetCode daily as solved</li>
+        <li>Get one new NeetCode 150 problem a day</li>
+        <li>Rate your NeetCode solves and review them before you forget</li>
+        <li>Get the LeetCode daily by email</li>
+      </ul>
+      <Link href="/login" className="button button-primary">
+        Sign up free
+      </Link>
     </>
   );
 }

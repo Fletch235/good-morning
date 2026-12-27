@@ -4,9 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-// "Email me each morning" checkbox in the header's user menu. Saves straight to
-// profiles.email_digest; the RLS update policy only lets this succeed for the
-// user's own row. The daily workflow emails everyone who has it on.
 export default function EmailDigestToggle({
   userId,
   initial,
@@ -16,8 +13,14 @@ export default function EmailDigestToggle({
 }) {
   const router = useRouter();
   const [checked, setChecked] = useState(initial);
+  const [previousInitial, setPreviousInitial] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (initial !== previousInitial) {
+    setPreviousInitial(initial);
+    setChecked(initial);
+  }
 
   async function handleChange(next: boolean) {
     setChecked(next);

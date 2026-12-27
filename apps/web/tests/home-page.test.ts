@@ -54,18 +54,22 @@ async function renderHome(rows: ContentCard[]) {
   return { html, requests };
 }
 
+const EMAIL = "dev@example.com";
+
 async function renderSignedIn({
+  profile = { timezone: "America/Los_Angeles", email_digest: false },
   neetcodeProgress = Response.json([]),
   dueReviews = Response.json([]),
   contentProgress = Response.json([]),
 }: {
+  profile?: { timezone: string; email_digest: boolean };
   neetcodeProgress?: Response;
   dueReviews?: Response;
   contentProgress?: Response;
 } = {}) {
   const answers: Record<string, (query: URLSearchParams) => Response> = {
     "/rest/v1/content_items": () => Response.json([ROW]),
-    "/rest/v1/profiles": () => Response.json([{ timezone: "America/Los_Angeles" }]),
+    "/rest/v1/profiles": () => Response.json([profile]),
     "/rest/v1/neetcode_progress": (query) =>
       query.get("select")?.includes("review_card") ? dueReviews : neetcodeProgress,
     "/rest/v1/content_progress": () => contentProgress,
@@ -84,6 +88,7 @@ async function renderSignedIn({
     data: {
       user: {
         id: "aaaaaaaa-0000-4000-8000-00000000000a",
+        email: EMAIL,
         app_metadata: {},
         user_metadata: {},
         aud: "authenticated",
@@ -301,5 +306,37 @@ describe("Review today section", () => {
     expect(html).toContain("Couldn't load your reviews. Try again later.");
     expect(html).toContain("Mark done</button>");
     expect(html).toContain("Solve on LeetCode");
+  });
+});
+
+describe("sign-up pitch and email prompt", () => {
+  const SIGN_UP = '<a class="button button-primary" href="/login">Sign up free</a>';
+
+  it("tells signed-out visitors who it is for and offers sign-up above today's card", async () => {
+    const { html } = await renderHome([ROW]);
+    expect(html).toContain("developers preparing for software engineering interviews");
+    expect(html).toContain(SIGN_UP);
+    expect(html.indexOf(SIGN_UP)).toBeLessThan(html.indexOf("<h2>Today</h2>"));
+    expect(html).not.toContain("Email me each morning");
+  });
+
+  it("offers the morning email to a signed-in user who has it off", async () => {
+    const html = await renderSignedIn();
+    expect(html).toContain('<input type="checkbox"/>Email me each morning');
+    expect(html).not.toContain("Sign up free");
+    expect(html).not.toContain("software engineering interviews");
+  });
+
+  it("drops the prompt once the email is on", async () => {
+    const html = await renderSignedIn({
+      profile: { timezone: "America/Los_Angeles", email_digest: true },
+    });
+    expect(html).not.toContain("Email me each morning");
+  });
+
+  it("leaves the signed-in user's address to the header", async () => {
+    const html = await renderSignedIn();
+    expect(html).not.toContain(EMAIL);
+    expect(html).not.toContain("Signed in as");
   });
 });
