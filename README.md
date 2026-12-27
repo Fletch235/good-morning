@@ -128,6 +128,12 @@ an existing deployment won't pick them up until it is rebuilt.
     should finish with `PASS: content_items unique rule behaves as expected` and
     no error.
 
+**Check the hosted database.** After running a migration, or after merging a
+change that adds one, run `pnpm deploy:vercel --dry-run` from an up-to-date
+`main`. It names any missing table or column and stops. Once the database
+passes, it goes on to print the deploy plan, which needs the Vercel login from
+§8. Vercel still deploys `main` on merge whether or not this passes.
+
 The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
 order. A signed-in user's problem for the day is the first one they haven't
 marked done. A problem marked done stays on the card until midnight in
@@ -292,27 +298,31 @@ What it does:
    `.env.example` placeholder, or the "anon" key is really a `service_role` /
    `sb_secret_` key, it stops before touching Vercel and says which value to
    copy from Supabase → Project Settings → API.
-2. Checks everything on Vercel read-only first. Any problem stops it before
+2. Checks that the hosted database has every table and column that
+   `supabase/migrations` creates. It is read-only and uses only the anon key. If
+   anything is missing or can't be checked, it stops before touching Vercel and
+   names it. It does not check grants or RLS (the `supabase/tests` files do).
+3. Checks everything on Vercel read-only first. Any problem stops it before
    any change.
-3. Creates the Vercel project `good-morning`, or reuses it if it exists, with
+4. Creates the Vercel project `good-morning`, or reuses it if it exists, with
    Root Directory `apps/web`, framework Next.js, Node 26.x and Git repo
    `Fletch235/good-morning` (production branch `main`). It only patches
    settings that differ.
-4. Sets the two variables for Production and Preview. It updates values that
+5. Sets the two variables for Production and Preview. It updates values that
    changed and leaves matching ones alone. **Only these two variables are ever
    sent**: every write is checked against that list, so the `service_role`
    key can never be uploaded.
-5. Deploys `main` from GitHub (not your working tree) to production and waits
+6. Deploys `main` from GitHub (not your working tree) to production and waits
    until it is READY. It skips this when production is already READY at
    `main`'s latest commit and no Production value changed (Preview-only
    changes apply to the next preview build without a production rebuild).
-6. Smoke-tests `/`, `/login` and `/auth/error` on the production URL. All three
+7. Smoke-tests `/`, `/login` and `/auth/error` on the production URL. All three
    must return 200.
-7. Prints the production URL and the Supabase Site URL and Redirect URLs to
+8. Prints the production URL and the Supabase Site URL and Redirect URLs to
    set (§3). With `SUPABASE_ACCESS_TOKEN` set (from
    https://supabase.com/dashboard/account/tokens) it sets them itself. It keeps
    your existing redirect entries.
-8. Reads Supabase's `/auth/v1/settings` and exits with an error if Google
+9. Reads Supabase's `/auth/v1/settings` and exits with an error if Google
    sign-in is not enabled (§4) or the settings can't be read. The deployment is
    already live at that point.
 
