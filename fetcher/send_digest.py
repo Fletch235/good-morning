@@ -1,9 +1,5 @@
 """Send the "Good morning" email to every user who opted in.
 
-Runs in .github/workflows/daily.yml right after leetcode.py, once a day.
-Uses only today's (UTC) content_items rows: if the fetch didn't produce any,
-nothing is sent and the script exits 1 with a clear message.
-
 Logs only counts and HTTP status codes, never email addresses.
 """
 
@@ -19,7 +15,7 @@ import requests
 RESEND_URL = "https://api.resend.com/emails"
 
 # Same names as apps/web/lib/content.ts SOURCE_LABELS.
-SOURCE_LABELS = {"leetcode_daily": "LeetCode daily"}
+SOURCE_LABELS = {"leetcode_daily": "LeetCode daily", "hackernews": "Hacker News"}
 
 
 def today_utc():
@@ -33,7 +29,8 @@ def build_email(items, site_url, token):
     unsubscribe_page = f"{site_url}/unsubscribe?token={quoted}"
     one_click = f"{site_url}/api/unsubscribe?token={quoted}"
 
-    lead = next((i for i in items if i["source"] == "leetcode_daily"), items[0])
+    items = sorted(items, key=lambda i: i["source"] != "leetcode_daily")
+    lead = items[0]
     subject = f"Good morning: {lead['title']}"
     if lead.get("difficulty"):
         subject += f" ({lead['difficulty']})"
@@ -44,11 +41,16 @@ def build_email(items, site_url, token):
         label = SOURCE_LABELS.get(item["source"], item["source"])
         difficulty = item.get("difficulty")
         suffix = f" ({difficulty})" if difficulty else ""
-        text_lines += [f"{label}: {item['title']}{suffix}", item["url"], ""]
+        text_lines += [f"{label}: {item['title']}{suffix}", item["url"]]
+        discussion = ""
+        if item.get("discussion_url"):
+            text_lines.append(f"Discussion: {item['discussion_url']}")
+            discussion = f' (<a href="{html.escape(item["discussion_url"])}">Discussion</a>)'
+        text_lines.append("")
         html_items.append(
             f'<li><strong>{html.escape(label)}</strong>: '
             f'<a href="{html.escape(item["url"])}">{html.escape(item["title"])}</a>'
-            f"{html.escape(suffix)}</li>"
+            f"{html.escape(suffix)}{discussion}</li>"
         )
 
     text_lines += [
@@ -81,8 +83,11 @@ def build_email(items, site_url, token):
 
 def run(items, recipients, send, site_url, today):
     """Send one email per recipient. Returns the process exit code."""
-    if not items:
-        print(f"No content for {today} (UTC) in content_items; not sending the morning email.")
+    if not any(item["source"] == "leetcode_daily" for item in items):
+        print(
+            f"No content for {today} (UTC) from leetcode_daily in content_items; "
+            "not sending the morning email."
+        )
         return 1
 
     sent = failed = 0
@@ -144,9 +149,10 @@ def main():
     today = today_utc()
     items = (
         client.table("content_items")
-        .select("source,url,title,difficulty")
+        .select("source,url,title,difficulty,discussion_url")
         .eq("date", today)
         .order("source")
+        .order("rank")
         .execute()
         .data
     )

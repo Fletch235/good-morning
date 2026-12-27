@@ -18,10 +18,12 @@ export type ContentItem = {
   id: number;
   source: string; // e.g. "leetcode_daily"
   url: string;
+  discussion_url: string | null;
   title: string;
   difficulty: string | null; // "Easy" | "Medium" | "Hard" for LeetCode
   tags: string[] | null;
   date: string | null; // YYYY-MM-DD, LeetCode's UTC day
+  rank: number;
   fetched_at: string | null;
 };
 

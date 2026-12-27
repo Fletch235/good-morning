@@ -9,27 +9,42 @@ vi.mock("@/lib/supabase/server", () => ({ createClient }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import HomePage from "@/app/page";
+import type { ContentCard } from "@/lib/content";
 import { scheduleReview } from "@/lib/review";
 
 const TODAY = "2026-12-23";
 const URL_STORED = "https://leetcode.com/problems/total-appeal-of-a-string/";
-const ROW = {
+const ROW: ContentCard = {
   id: 1,
   source: "leetcode_daily",
   url: URL_STORED,
+  discussion_url: null,
   title: "2262. Total Appeal of A String",
   difficulty: "Hard",
   tags: ["Hash Table", "String"],
   date: TODAY,
 };
 
+const STORIES: ContentCard[] = [1, 2, 3].map((rank) => ({
+  id: 10 + rank,
+  source: "hackernews",
+  url: `https://example.com/story-${rank}`,
+  discussion_url: `https://news.ycombinator.com/item?id=10${rank}`,
+  title: `Story ${rank}`,
+  difficulty: null,
+  tags: null,
+  date: TODAY,
+}));
+
 // Renders the page against a real Supabase client whose network is stubbed to
 // return `rows`, so the queries the page sends can be checked too.
-async function renderHome(rows: (typeof ROW)[]) {
+async function renderHome(rows: ContentCard[]) {
   const requests: URL[] = [];
   const fetchStub = async (input: RequestInfo | URL) => {
-    requests.push(new URL(input instanceof Request ? input.url : input));
-    return Response.json(rows);
+    const url = new URL(input instanceof Request ? input.url : input);
+    requests.push(url);
+    const limit = url.searchParams.get("limit");
+    return Response.json(limit === null ? rows : rows.slice(0, Number(limit)));
   };
   createClient.mockResolvedValue(
     createSupabaseClient("https://db.test", "anon-key", { global: { fetch: fetchStub } }),
@@ -122,6 +137,31 @@ describe("home page", () => {
     const { html } = await renderHome([{ ...ROW, date: "2026-12-22" }]);
     expect(html).toContain("Showing 2026-12-22.");
     expect(html).toContain("Solve on LeetCode");
+  });
+});
+
+describe("Hacker News card", () => {
+  it("lists the stories in one card after the problem, with story and discussion links", async () => {
+    const { html } = await renderHome([...STORIES, ROW]);
+    expect(html.match(/Hacker News/g)).toHaveLength(1);
+    const card = html.slice(html.indexOf("Hacker News"));
+    expect(html.indexOf(URL_STORED)).toBeLessThan(html.indexOf("Hacker News"));
+    const links = [...card.matchAll(/<a href="([^"]*)"[^>]*>(Story \d|Discussion)<\/a>/g)];
+    expect(links.map(([, href, text]) => [text, href])).toEqual([
+      ["Story 1", "https://example.com/story-1"],
+      ["Discussion", "https://news.ycombinator.com/item?id=101"],
+      ["Story 2", "https://example.com/story-2"],
+      ["Discussion", "https://news.ycombinator.com/item?id=102"],
+      ["Story 3", "https://example.com/story-3"],
+      ["Discussion", "https://news.ycombinator.com/item?id=103"],
+    ]);
+    expect(html).not.toContain("isn't in yet");
+  });
+
+  it("is hidden when the day has no stories", async () => {
+    const { html } = await renderHome([ROW]);
+    expect(html).toContain(ROW.title);
+    expect(html).not.toContain("Hacker News");
   });
 });
 

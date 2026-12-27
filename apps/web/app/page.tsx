@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HackerNewsCard from "@/components/HackerNewsCard";
 import NeetCodeCard from "@/components/NeetCodeCard";
 import ReviewToday from "@/components/ReviewToday";
 import SolvedToggle from "@/components/SolvedToggle";
@@ -23,6 +24,8 @@ export default async function HomePage() {
     user?.id,
     items.map((item) => item.id),
   );
+  const stories = items.filter((item) => item.source === "hackernews");
+  const otherItems = items.filter((item) => item.source !== "hackernews");
   const [neetCodeToday, reviews] = user
     ? await Promise.all([getNeetCodeToday(supabase, user.id), getDueReviews(supabase, user.id)])
     : [null, null];
@@ -44,9 +47,10 @@ export default async function HomePage() {
             <p className="muted small">Today&apos;s set isn&apos;t in yet. Showing {date}.</p>
           ) : null}
           <ul className="cards">
-            {items.map((item) => (
+            {otherItems.map((item) => (
               <ContentCardItem key={item.id} item={item} progress={progress} />
             ))}
+            {stories.length > 0 ? <HackerNewsCard stories={stories} /> : null}
           </ul>
         </section>
       )}

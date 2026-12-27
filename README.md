@@ -10,7 +10,7 @@ This is a project that aggregates information that I want to learn more about da
 - Behavioral Question Practice
 - CS Fundamentals Flashcard Section
 - Geeks for Geeks company interview writeup and engineering blog from that company
-- HackerNews
+- HackerNews (top three stories a day, done, see §2)
 - Lobsters
 - Paper from Papers We Love
 - Morning email (once a day after the fetch, done, see §9) → per-timezone
@@ -116,6 +116,17 @@ an existing deployment won't pick them up until it is rebuilt.
     the review schedule and only on their own rows, and that signed-out visitors
     can't read or write any, then rolls everything back. It should finish with
     `PASS: neetcode_progress RLS behaves as expected` and no error.
+12. Paste `supabase/migrations/20261229000000_hacker_news.sql` and run it. It
+    lets `public.content_items` hold several rows per source per day, for the
+    three Hacker News stories, and adds a discussion link. It is safe to run
+    again. Run it just before the code that needs it reaches `main`. Until it
+    has run, the new code can't load the home page's daily content, and the
+    daily fetch and email fail. Once it has run, the older LeetCode fetch fails.
+13. Paste `supabase/tests/content_items_rank.sql` and run it. It checks that a
+    day keeps its first three stories when they are saved again, and that the
+    LeetCode daily still has one row per day, then rolls everything back. It
+    should finish with `PASS: content_items unique rule behaves as expected` and
+    no error.
 
 The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
 order. A signed-in user's problem for the day is the first one they haven't
@@ -128,6 +139,10 @@ Marking a problem done asks for a rating: Again, Hard, Good or Easy.
 a day away. From that date in the user's time zone the problem is listed under
 "Review today", oldest first and three at a time, until it is rated again.
 Problems marked done before ratings existed have no schedule and don't come back.
+
+`fetcher/hackernews.py` saves the top three Hacker News stories once a day,
+leaving out job posts. Running it again keeps the stories already saved for that
+day. A story without an https link points to its Hacker News discussion.
 
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The scheduled fetch runs a few hours after LeetCode's 00:00 UTC
@@ -327,9 +342,10 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 Signed-in users can tick **Email me each morning** in the header menu. After
 the daily fetch, the `Send morning email` step in
 `.github/workflows/daily.yml` runs `fetcher/send_digest.py`, which emails each
-of them today's cards (title, difficulty, link), an "Open good-morning" link
-and an unsubscribe link. It sends once a day for everyone, not at each user's
-local morning (that's on the todo list).
+of them today's problem (title, difficulty, link), then the Hacker News stories
+with their discussion links, an "Open good-morning" link and an unsubscribe
+link. It sends once a day for everyone, not at each user's local morning (that's
+on the todo list).
 
 **Setup**
 
@@ -352,9 +368,12 @@ two `NEXT_PUBLIC_*` variables from §1.
 
 **How it behaves**
 
-- Only today's (UTC) `content_items` rows are used. If there are none, the step
-  sends nothing, prints `No content for <date> (UTC) in content_items; not
-  sending the morning email.` and fails, so the run shows up red in Actions.
+- Only today's (UTC) `content_items` rows are used. If there is no LeetCode row
+  among them, the step sends nothing, prints `No content for <date> (UTC) from
+  leetcode_daily in content_items; not sending the morning email.` and fails, so
+  the run shows up red in Actions.
+- If the Hacker News fetch fails, the run shows up red but the email still goes
+  out, without the stories.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
   codes, never addresses. Any failed send makes the step fail.
 - Unsubscribe works without signing in. Each email links to

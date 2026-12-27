@@ -19,14 +19,23 @@ jobs:
 
       - run: pip install -r fetcher/requirements.txt
 
-      - run: python fetcher/leetcode.py
+      - name: Fetch LeetCode daily
+        id: leetcode
+        run: python fetcher/leetcode.py
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
-      # Runs only if the fetch succeeded (default success() condition). Sends
-      # nothing and fails with a message if today's content is missing.
+      - name: Fetch Hacker News
+        run: python fetcher/hackernews.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+      # !cancelled() replaces the default success() condition, which would skip
+      # this step.
       - name: Send morning email
+        if: ${{ !cancelled() && steps.leetcode.outcome == 'success' }}
         run: python fetcher/send_digest.py
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
