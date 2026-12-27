@@ -6,7 +6,7 @@ type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 // What the home page renders for one item.
 export type ContentCard = Pick<
   ContentItem,
-  "id" | "source" | "url" | "title" | "difficulty" | "tags" | "date"
+  "id" | "source" | "url" | "discussion_url" | "title" | "difficulty" | "tags" | "date"
 >;
 
 export type LatestItems = {
@@ -18,6 +18,7 @@ export type LatestItems = {
 // Friendly names for content_items.source. Unknown sources show the raw name.
 export const SOURCE_LABELS: Record<string, string> = {
   leetcode_daily: "LeetCode daily",
+  hackernews: "Hacker News",
 };
 
 // "Today" is the UTC date, because that's when LeetCode's daily rolls over.
@@ -61,9 +62,10 @@ export async function getLatestItems(supabase: ServerSupabase): Promise<LatestIt
 
   const { data: items, error: itemsError } = await supabase
     .from("content_items")
-    .select("id, source, url, title, difficulty, tags, date")
+    .select("id, source, url, discussion_url, title, difficulty, tags, date")
     .eq("date", latest.date)
     .order("source")
+    .order("rank")
     .overrideTypes<ContentCard[], { merge: false }>();
 
   if (itemsError) {

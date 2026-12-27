@@ -42,9 +42,10 @@ problem = {
     "difficulty": q["difficulty"],
     "tags": [t["name"] for t in q["topicTags"]],
     "date": daily["date"],
+    "rank": 1,
 }
 
 load_dotenv()
 client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"])
-client.table("content_items").upsert(problem, on_conflict="source,date").execute()
+client.table("content_items").upsert(problem, on_conflict="source,date,rank").execute()
 print("saved")

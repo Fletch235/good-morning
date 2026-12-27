@@ -14,6 +14,17 @@ ITEM = {
     "title": "1. Two Sum",
     "difficulty": "Easy",
 }
+STORIES = [
+    {
+        "source": "hackernews",
+        "url": f"https://example.com/story-{rank}",
+        "discussion_url": f"https://news.ycombinator.com/item?id=10{rank}",
+        "title": f"Story {rank}",
+        "difficulty": None,
+        "rank": rank,
+    }
+    for rank in (1, 2, 3)
+]
 TOKEN = "aaaaaaaa-0000-4000-8000-00000000000a." + "f" * 64
 
 
@@ -50,6 +61,26 @@ class BuildEmailTest(unittest.TestCase):
         self.assertIn("&lt;b&gt;Bold&lt;/b&gt;", email["html"])
         self.assertNotIn("<b>Bold</b>", email["html"])
 
+    def test_stories_come_after_the_problem_with_both_links(self):
+        email = build_email([*STORIES, ITEM], SITE, TOKEN)
+
+        self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
+        expected_order = [ITEM["url"]]
+        for story in STORIES:
+            expected_order += [story["url"], story["discussion_url"]]
+        for body in (email["html"], email["text"]):
+            positions = [body.index(url) for url in expected_order]
+            self.assertEqual(positions, sorted(positions))
+            self.assertEqual(body.count("Hacker News"), 3)
+        for story in STORIES:
+            self.assertIn(f'<a href="{story["url"]}">{story["title"]}</a>', email["html"])
+            self.assertIn(f'<a href="{story["discussion_url"]}">Discussion</a>', email["html"])
+
+    def test_escapes_html_in_story_titles(self):
+        email = build_email([ITEM, {**STORIES[0], "title": "<script>x</script>"}], SITE, TOKEN)
+        self.assertIn("&lt;script&gt;x&lt;/script&gt;", email["html"])
+        self.assertNotIn("<script>", email["html"])
+
 
 class RunTest(unittest.TestCase):
     def test_missing_content_sends_nothing(self):
@@ -61,6 +92,16 @@ class RunTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(calls, [])
         self.assertIn(f"No content for {TODAY}", out)
+        self.assertIn("not sending", out)
+
+    def test_stories_without_a_problem_send_nothing(self):
+        calls = []
+        recipients = [{"email": "a@example.com", "unsubscribe_token": TOKEN}]
+
+        code, out = capture(run, STORIES, recipients, lambda *a: calls.append(a), SITE, TODAY)
+
+        self.assertEqual(code, 1)
+        self.assertEqual(calls, [])
         self.assertIn("not sending", out)
 
     def test_one_email_per_recipient_and_counts_without_addresses(self):
