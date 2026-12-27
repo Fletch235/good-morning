@@ -135,10 +135,12 @@ Supabase pieces it needs. Never run that file on the hosted database. CI doesn't
 touch the hosted database, so the steps above are still done by hand.
 
 **Check the hosted database.** After running a migration, or after merging a
-change that adds one, run `pnpm deploy:vercel --dry-run` from an up-to-date
-`main`. It names any missing table or column and stops. Once the database
-passes, it goes on to print the deploy plan, which needs the Vercel login from
-§8. Vercel still deploys `main` on merge whether or not this passes.
+change that adds one, run `pnpm check:schema` from an up-to-date `main`. It
+needs only the two §1 values, and names any table or column from
+`supabase/migrations` that is missing. It does not check grants, RLS policies or
+functions. `pnpm deploy:vercel` (§8) runs the same check, but Vercel deploys
+`main` on merge whether or not it passes. A migration that adds a
+table or column must also add it to `SCHEMA` in `scripts/deploy/schema.mjs`.
 
 The NeetCode 150 list is `apps/web/data/neetcode150.json`, in neetcode.io's
 order. A signed-in user's problem for the day is the first one they haven't

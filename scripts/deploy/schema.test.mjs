@@ -70,6 +70,11 @@ test("a missing column is named, and only that one", async () => {
   assert.doesNotMatch(problem, /leetcode_slug|profiles|content_/);
 });
 
+test("a missing column that shares its name with an aggregate is still named", async () => {
+  const problem = await check((table, column) => (column === "rank" ? reply(400, { code: "42809" }) : null));
+  assert.match(problem, /missing: column content_items\.rank\./);
+});
+
 test("an invalid key or a network error is not a pass", async () => {
   const badKey = await check(() => reply(401, { message: "Invalid API key" }));
   assert.match(badKey, /Couldn't verify.*401/);
