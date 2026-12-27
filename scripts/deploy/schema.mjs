@@ -1,6 +1,6 @@
 export const SCHEMA = {
   profiles: ["id", "display_name", "timezone", "created_at", "email_digest"],
-  content_items: ["id", "source", "url", "title", "difficulty", "tags", "date", "fetched_at"],
+  content_items: ["id", "source", "url", "title", "difficulty", "tags", "date", "fetched_at", "rank", "discussion_url"],
   neetcode_progress: ["user_id", "leetcode_slug", "done_at", "review_card"],
   content_progress: ["user_id", "content_item_id", "solved_at"],
 };
@@ -19,7 +19,7 @@ export async function schemaProblem({ fetch, supabaseUrl, anonKey }) {
     // Permission denied: the anon key can't read the table, but the column exists.
     if (code === "42501") return null;
     if (code === "PGRST205") return `table ${table}`;
-    if (code === "42703") return `column ${table}.${column}`;
+    if (code === "42703" || code === "42809") return `column ${table}.${column}`;
     throw new Error(`HTTP ${res.status}`);
   }
 

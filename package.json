@@ -11,6 +11,7 @@
     "lint": "pnpm --filter web lint",
     "test": "pnpm --filter web test",
     "deploy:vercel": "node scripts/deploy.mjs",
+    "check:schema": "node scripts/check-schema.mjs",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\""
   },
   "keywords": [],
