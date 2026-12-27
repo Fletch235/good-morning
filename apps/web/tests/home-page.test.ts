@@ -118,6 +118,14 @@ describe("home page", () => {
     expect(html).not.toContain("Solve on LeetCode");
   });
 
+  it.each([
+    ["with today's problem", [ROW]],
+    ["with no content", []],
+  ])("links to the archive %s", async (_, rows) => {
+    const { html } = await renderHome(rows);
+    expect(html).toContain('<a href="/archive">Browse previous days</a>');
+  });
+
   it("shows the latest earlier problem with a note when today's is missing", async () => {
     const { html } = await renderHome([{ ...ROW, date: "2026-12-22" }]);
     expect(html).toContain("Showing 2026-12-22.");

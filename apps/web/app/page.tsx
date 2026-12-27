@@ -1,8 +1,15 @@
 import Link from "next/link";
 import NeetCodeCard from "@/components/NeetCodeCard";
+import ProblemTitle from "@/components/ProblemTitle";
 import ReviewToday from "@/components/ReviewToday";
 import SolvedToggle from "@/components/SolvedToggle";
-import { getLatestItems, SOURCE_LABELS, todayUtc, type ContentCard } from "@/lib/content";
+import {
+  getLatestItems,
+  isHttpsUrl,
+  SOURCE_LABELS,
+  todayUtc,
+  type ContentCard,
+} from "@/lib/content";
 import { getNeetCodeToday } from "@/lib/neetcode";
 import { getSolvedProgress, type SolvedProgress } from "@/lib/progress";
 import { getDueReviews } from "@/lib/review";
@@ -51,6 +58,10 @@ export default async function HomePage() {
         </section>
       )}
 
+      <p>
+        <Link href="/archive">Browse previous days</Link>
+      </p>
+
       {reviews ? <ReviewToday reviews={reviews} /> : null}
 
       <section>
@@ -70,22 +81,12 @@ export default async function HomePage() {
 
 function ContentCardItem({ item, progress }: { item: ContentCard; progress: SolvedProgress }) {
   const tags = item.tags ?? [];
-  // Only link to https URLs: a defensive check on what's stored.
-  const canLink = item.url.startsWith("https://");
+  const canLink = isHttpsUrl(item.url);
   return (
     <li className="card">
       <div className="muted small">{SOURCE_LABELS[item.source] ?? item.source}</div>
       <div className="card-title">
-        {canLink ? (
-          <a href={item.url} target="_blank" rel="noopener noreferrer">
-            {item.title}
-          </a>
-        ) : (
-          item.title
-        )}{" "}
-        {item.difficulty ? (
-          <span className={`badge badge-${item.difficulty.toLowerCase()}`}>{item.difficulty}</span>
-        ) : null}
+        <ProblemTitle url={item.url} title={item.title} difficulty={item.difficulty} />
       </div>
       {tags.length > 0 ? <div className="muted small">{tags.join(", ")}</div> : null}
       {item.source === "leetcode_daily" && canLink ? (
