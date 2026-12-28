@@ -181,13 +181,33 @@ test("planProjectSettings: minimal patch and git blockers", () => {
 
 test("decideDeploy: skip, wait and create", () => {
   const sha = "a".repeat(40);
-  const ready = { uid: "d1", state: "READY", meta: { githubCommitSha: sha }, created: 1 };
+  const ready = { uid: "d1", state: "READY", readySubstate: "PROMOTED", meta: { githubCommitSha: sha }, created: 1 };
   assert.equal(decideDeploy({ deployments: [ready], headSha: sha, envChanged: false }), "skip");
   assert.equal(decideDeploy({ deployments: [ready], headSha: sha, envChanged: true }), "create");
   assert.equal(decideDeploy({ deployments: [ready], headSha: "b".repeat(40), envChanged: false }), "create");
   assert.equal(decideDeploy({ deployments: [], headSha: sha, envChanged: false }), "create");
   const building = { uid: "d2", state: "BUILDING", meta: { githubCommitSha: "b".repeat(40) }, created: 2 };
   assert.equal(decideDeploy({ deployments: [ready, building], headSha: "b".repeat(40), envChanged: false }), "wait:d2");
+});
+
+test("decideDeploy: a READY deployment that never got the production domain is not live", () => {
+  const sha = "a".repeat(40);
+  const deployment = (uid, created, githubCommitSha, readySubstate, checkState) => ({
+    uid,
+    created,
+    state: "READY",
+    readySubstate,
+    meta: { githubCommitSha },
+    checks: { "deployment-alias": { state: checkState } },
+  });
+  const old = deployment("d1", 1, "b".repeat(40), "PROMOTED", "succeeded");
+  for (const checkState of ["pending", "failed"]) {
+    const held = deployment("d2", 2, sha, "STAGED", checkState);
+    assert.equal(decideDeploy({ deployments: [old, held], headSha: sha, envChanged: false }), "wait:d2");
+    assert.equal(decideDeploy({ deployments: [old, held], headSha: sha, envChanged: true }), "create");
+    const live = deployment("d3", 3, sha, "PROMOTED", "succeeded");
+    assert.equal(decideDeploy({ deployments: [old, held, live], headSha: sha, envChanged: false }), "skip");
+  }
 });
 
 test("productionUrlCandidates excludes -git- and team-slug aliases", () => {
