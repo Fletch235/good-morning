@@ -79,8 +79,16 @@ names it. That is expected only for a file that was never applied. Check that no
 other file is named, then merge anyway. The job's later steps are skipped on the
 pull request, but they run on the push to `main` before `migrate`.
 
-Vercel deploys `main` on merge without waiting for the `migrate` job, so new code
-can be live before its migration, or without it if the job fails.
+Vercel builds `main` on merge, but moves the production domain to the new
+deployment only after that commit's `database` and `migrate` jobs pass. If either
+fails, the previous deployment stays live. Re-running the failed job until it
+passes releases the new one.
+
+This is set in Vercel, not in this repo: Project → Settings → Build and
+Deployment → Deployment Checks has two GitHub checks, `database` and `migrate`,
+named after the CI jobs. Keep both. When `database` fails, GitHub skips
+`migrate`, and a skipped check may count as passed. Force Promote on a Vercel
+deployment bypasses the checks.
 
 Set these in GitHub. `SUPABASE_DB_URL` is for the `migrate` job. The `schema`
 job uses the anon key variable and the fetcher's `SUPABASE_URL` secret.
@@ -285,7 +293,8 @@ What it does:
 4. Creates the Vercel project `good-morning`, or reuses it if it exists, with
    Root Directory `apps/web`, framework Next.js, Node 26.x and Git repo
    `Fletch235/good-morning` (production branch `main`). It only patches
-   settings that differ.
+   settings that differ. It does not add the Deployment Checks (§2), so add
+   them by hand to a new project.
 5. Sets the two variables for Production and Preview. It updates values that
    changed and leaves matching ones alone. **Only these two variables are ever
    sent**: every write is checked against that list, so the `service_role`
