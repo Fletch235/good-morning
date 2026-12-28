@@ -109,6 +109,15 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
+  schema:
+    needs: migrate
+    # !cancelled() replaces the default success() condition, which would skip
+    # this job when migrate fails or is skipped.
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

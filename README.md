@@ -60,8 +60,11 @@ file already there.
    empty Postgres, checks that each `on_conflict` in `fetcher/*.py` matches a
    unique index, and runs every file in `supabase/tests`.
 2. When the change reaches `main`, the `migrate` job runs `supabase db push`
-   against the hosted database, then `pnpm check:schema`. Supabase records each
-   applied file in `supabase_migrations.schema_migrations`, so a file runs once.
+   against the hosted database. Supabase records each applied file in
+   `supabase_migrations.schema_migrations`, so a file runs once.
+3. Then the `schema` job runs `pnpm check:schema`. It runs after every push to
+   `main`, even if the `database` or `migrate` job failed. It uses only the
+   Supabase URL and anon key, and names any missing table or column.
 
 Don't edit a file that has been applied, because it won't run again. Don't paste
 migrations into SQL Editor, because Supabase won't record them.
@@ -74,8 +77,8 @@ was temporary.
 Vercel deploys `main` on merge without waiting for the `migrate` job, so new code
 can be live before its migration, or without it if the job fails.
 
-The `migrate` job needs these in GitHub, besides the fetcher's `SUPABASE_URL`
-secret:
+Set these in GitHub. `SUPABASE_DB_URL` is for the `migrate` job. The `schema`
+job uses the anon key variable and the fetcher's `SUPABASE_URL` secret.
 
 ```sh
 gh secret set SUPABASE_DB_URL                     # paste the URI when prompted
