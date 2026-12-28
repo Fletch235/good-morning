@@ -39,6 +39,7 @@ export type NeetCodeProgress = {
   leetcode_slug: string;
   done_at: string;
   review_card: StoredCard | DoneBeforeRatings;
+  review_times: string[];
 };
 
 export type ContentProgress = {

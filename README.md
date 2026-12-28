@@ -114,6 +114,12 @@ a day away. From that date in the user's time zone the problem is listed under
 "Review today", oldest first and three at a time, until it is rated again.
 Problems marked done before ratings existed have no schedule and don't come back.
 
+"Your streak" counts days in a row with at least one solve: a daily item marked
+solved, a NeetCode problem marked done, or a review with any rating. Days follow
+`profiles.timezone` (UTC while that is null). A day without a solve breaks the
+streak only once it is over. `apps/web/lib/activity.ts` works this out on each
+page load.
+
 `fetcher/hackernews.py` saves the top three Hacker News stories once a day,
 leaving out job posts. Running it again keeps the stories already saved for that
 day. A story without an https link points to its Hacker News discussion.
