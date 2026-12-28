@@ -95,7 +95,10 @@ database password filled in. The direct connection needs IPv6, which GitHub's
 runners don't have.
 
 `supabase/ci/stubs.sql` creates and documents the Supabase pieces that the
-`database` job needs. Never run that file on the hosted database.
+`database` job needs. Never run that file on the hosted database. The job also
+fails if `anon` or `authenticated` can execute a `SECURITY DEFINER` function in
+`public` or `private` that is not listed in
+`supabase/ci/security_definer_grants.sql`.
 
 **Check the hosted database.** Run `pnpm check:schema` from an up-to-date `main`.
 It needs only the two §1 values, and names any table or column from
