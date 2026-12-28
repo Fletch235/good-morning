@@ -101,6 +101,9 @@ jobs:
       - name: Check fetcher on_conflict targets
         run: python supabase/ci/check_upserts.py
 
+      - name: Check SECURITY DEFINER grants
+        run: psql -v ON_ERROR_STOP=1 -f supabase/ci/security_definer_grants.sql
+
       - name: Run SQL tests
         run: |
           for f in supabase/tests/*.sql; do
