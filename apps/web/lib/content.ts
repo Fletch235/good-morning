@@ -33,15 +33,9 @@ export function isHttpsUrl(url: string): boolean {
 // Finds the newest leetcode_daily date that is <= today (UTC), then loads every
 // item for that date, whatever its source.
 //
-// Why not just `date = today`? The scheduled fetch (.github/workflows/daily.yml)
-// usually lands around 05:00 UTC, hours after LeetCode's 00:00 UTC rollover, so
-// a strict filter would leave the page empty for part of every day. Showing the
-// latest available day instead keeps something useful on screen; the page says
-// when that day isn't today.
-//
 // Never throws: Supabase errors are logged on the server and reported as
 // `error: true` so the page can show a message instead of crashing.
-export async function getLatestItems(supabase: ServerSupabase): Promise<LatestItems> {
+export async function getLatestAvailableItemsUpToToday(supabase: ServerSupabase): Promise<LatestItems> {
   const { data: latest, error: latestError } = await supabase
     .from("content_items")
     .select("date")

@@ -1,14 +1,10 @@
-"""Send the "Good morning" email to every user who opted in.
-
-Logs only counts and HTTP status codes, never email addresses.
-"""
-
 import datetime
 import html
 import os
 import sys
 import time
 import urllib.parse
+import zoneinfo
 
 import requests
 
@@ -17,10 +13,27 @@ RESEND_URL = "https://api.resend.com/emails"
 # Same names as apps/web/lib/content.ts SOURCE_LABELS.
 SOURCE_LABELS = {"leetcode_daily": "LeetCode daily", "hackernews": "Hacker News"}
 
+SEND_LOCAL_HOUR = 7
+# Content is due at 00:00 UTC, when LeetCode's daily rolls over.
+CONTENT_GRACE = datetime.timedelta(hours=6)
+KNOWN_ZONES = zoneinfo.available_timezones()
 
-def today_utc():
-    # "Today" is the UTC date, because that's when LeetCode's daily rolls over.
-    return datetime.datetime.now(datetime.UTC).date().isoformat()
+
+def zone_or_utc(name):
+    return zoneinfo.ZoneInfo(name) if name in KNOWN_ZONES else datetime.UTC
+
+
+def due_local_date(recipient, now):
+    tz = zone_or_utc(recipient["timezone"])
+    local_now = now.astimezone(tz)
+    if local_now.hour < SEND_LOCAL_HOUR:
+        return None
+    last_sent_at = recipient["last_sent_at"]
+    if last_sent_at is not None:
+        last_sent = datetime.datetime.fromisoformat(last_sent_at).astimezone(tz)
+        if last_sent.date() >= local_now.date():
+            return None
+    return local_now.date()
 
 
 def build_email(items, site_url, token):
@@ -81,19 +94,27 @@ def build_email(items, site_url, token):
     }
 
 
-def run(items, recipients, send, site_url, today):
-    """Send one email per recipient. Returns the process exit code."""
+def run(items, recipients, send, record_send_or_abort, site_url, now):
+    today = now.date()
     if not any(item["source"] == "leetcode_daily" for item in items):
+        midnight = datetime.datetime.combine(today, datetime.time(), datetime.UTC)
+        overdue = now - midnight > CONTENT_GRACE
+        status = "more than 6 hours overdue" if overdue else "a later run will retry"
         print(
             f"No content for {today} (UTC) from leetcode_daily in content_items; "
-            "not sending the morning email."
+            f"not sending the morning email ({status})."
         )
-        return 1
+        return 1 if overdue else 0
 
     sent = failed = 0
     for recipient in recipients:
+        local_date = due_local_date(recipient, now)
+        if local_date is None:
+            continue
         email = build_email(items, site_url, recipient["unsubscribe_token"])
-        if send(recipient["email"], email):
+        user_id = recipient["user_id"]
+        if send(recipient["email"], email, f"{user_id}/{local_date}"):
+            record_send_or_abort(user_id)
             sent += 1
         else:
             failed += 1
@@ -103,13 +124,18 @@ def run(items, recipients, send, site_url, today):
 
 
 def resend_sender(api_key, from_addr):
-    """A send(to, email) -> bool that posts to Resend's REST API."""
+    """Resend remembers a key for 24 hours and doesn't send the same email again.
+    This covers a request that timed out after Resend had accepted it.
+    """
 
-    def send(to, email):
+    def send(to, email, idempotency_key):
         try:
             response = requests.post(
                 RESEND_URL,
-                headers={"Authorization": f"Bearer {api_key}"},
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Idempotency-Key": idempotency_key,
+                },
                 json={"from": from_addr, "to": [to], **email},
                 timeout=15,
             )
@@ -146,19 +172,25 @@ def main():
     site_url = os.environ["SITE_URL"].rstrip("/")
     from_addr = os.environ["DIGEST_FROM"]
 
-    today = today_utc()
+    now = datetime.datetime.now(datetime.UTC)
     items = (
         client.table("content_items")
         .select("source,url,title,difficulty,discussion_url")
-        .eq("date", today)
+        .eq("date", now.date().isoformat())
         .order("source")
         .order("rank")
         .execute()
         .data
     )
-    recipients = client.rpc("email_digest_recipients").execute().data if items else []
+    recipients = client.rpc("email_digest_recipients_with_last_sent").execute().data if items else []
 
-    sys.exit(run(items, recipients, resend_sender(api_key, from_addr), site_url, today))
+    def record_send_or_abort(user_id):
+        client.rpc(
+            "mark_email_digest_sent",
+            {"user_id": user_id, "run_started_at": now.isoformat()},
+        ).execute()
+
+    sys.exit(run(items, recipients, resend_sender(api_key, from_addr), record_send_or_abort, site_url, now))
 
 
 if __name__ == "__main__":

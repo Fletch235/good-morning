@@ -13,8 +13,7 @@ This is a project that aggregates information that I want to learn more about da
 - HackerNews (top three stories a day, done, see §2)
 - Lobsters
 - Paper from Papers We Love
-- Morning email (once a day after the fetch, done, see §9) → per-timezone
-  version: send at each user's local morning using `profiles.timezone`
+- Morning email (at 7am in each user's time zone, done, see §9)
 
 
 # Web app setup (Next.js + Supabase Auth)
@@ -123,15 +122,15 @@ solved, a NeetCode problem marked done, or a review with any rating. Days follow
 streak only once it is over. `apps/web/lib/activity.ts` works this out on each
 page load.
 
-`fetcher/hackernews.py` saves the top three Hacker News stories once a day,
-leaving out job posts. Running it again keeps the stories already saved for that
-day. A story without an https link points to its Hacker News discussion.
+`fetcher/hackernews.py` saves the top three Hacker News stories at the first run
+of each UTC day, leaving out job posts. Later runs keep the stories already saved
+for that day. A story without an https link points to its Hacker News discussion.
 
 The home page shows the items for the latest day up to today (UTC) that has a
-LeetCode daily. The scheduled fetch runs a few hours after LeetCode's 00:00 UTC
-rollover, so early in the UTC day you'll see yesterday's set with a short note
-until the new one arrives. `/archive` lists past daily problems, newest first,
-30 per page, and is open to everyone.
+LeetCode daily. The fetch runs hourly, so just after LeetCode's 00:00 UTC
+rollover you'll see yesterday's set with a short note until the next run saves
+the new one. GitHub can start scheduled runs hours late. `/archive` lists past
+daily problems, newest first, 30 per page, and is open to everyone.
 
 The browser's time zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
 is saved to `profiles.timezone` by the web app the first time you're signed in.
@@ -336,13 +335,12 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 ## 9. Morning email
 
 Signed-in users can tick **Email me each morning** in the header menu, or on
-the home page while the email is off. After
-the daily fetch, the `Send morning email` step in
-`.github/workflows/daily.yml` runs `fetcher/send_digest.py`, which emails each
-of them today's problem (title, difficulty, link), then the Hacker News stories
-with their discussion links, an "Open good-morning" link and an unsubscribe
-link. It sends once a day for everyone, not at each user's local morning (that's
-on the todo list).
+the home page while the email is off. Every hour, `.github/workflows/daily.yml`
+fetches the LeetCode daily and Hacker News, and then its `Send morning email`
+step runs `fetcher/send_digest.py`. Each user is emailed by the first run at or
+after 07:00 in `profiles.timezone` (UTC when that is null or invalid). The email
+has today's problem (title, difficulty, link), then the Hacker News stories with
+their discussion links, an "Open good-morning" link and an unsubscribe link.
 
 **Setup**
 
@@ -364,14 +362,26 @@ two `NEXT_PUBLIC_*` variables from §1.
 
 **How it behaves**
 
+- Each user gets one email per local day. After each send, the run's start time
+  is saved in `profiles.email_digest_sent_at`, so running the workflow again by
+  hand is safe: it emails only users who are due and haven't had today's email.
+  A send that finishes after the user's midnight counts for the day the run
+  started.
+- GitHub can start scheduled runs late or skip them, so the email can arrive
+  after 07:00. The next run that does start sends it, up to midnight in the
+  user's time zone.
+- Someone who opts in after 07:00 gets that day's email at the next run.
 - Only today's (UTC) `content_items` rows are used. If there is no LeetCode row
-  among them, the step sends nothing, prints `No content for <date> (UTC) from
-  leetcode_daily in content_items; not sending the morning email.` and fails, so
-  the run shows up red in Actions.
+  among them, the step sends nothing and prints `No content for <date> (UTC) from
+  leetcode_daily in content_items`. It passes until 06:00 UTC and fails after
+  that, when the problem is more than six hours overdue.
+- If LeetCode can't be reached, the fetch step logs the error, saves nothing and
+  passes. The next hourly run tries again.
 - If the Hacker News fetch fails, the run shows up red but the email still goes
-  out, without the stories.
+  out, without the stories unless an earlier run that day saved them.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
-  codes, never addresses. Any failed send makes the step fail.
+  codes, never addresses. Any failed send makes the step fail, and the next run
+  retries it.
 - Unsubscribe works without signing in. Each email links to
   `/unsubscribe?token=<user id>.<HMAC>`; the page asks for one click (email
   scanners open every link, so loading the page doesn't unsubscribe), which
@@ -379,8 +389,6 @@ two `NEXT_PUBLIC_*` variables from §1.
   `List-Unsubscribe-Post` headers (RFC 8058), so Gmail and Apple Mail show
   their own one-click unsubscribe. Tokens don't expire; changing the
   `email_digest_unsubscribe` row in `private.secrets` invalidates all of them.
-- Re-running the workflow by hand sends everyone a second email: there is no
-  record of what was already sent.
 
 **Local test**
 
@@ -392,4 +400,5 @@ fetcher/.venv/Scripts/python -m unittest discover -s fetcher -v
 
 A real run (`python fetcher/send_digest.py`) reads `SUPABASE_URL`,
 `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY`, `SITE_URL` and `DIGEST_FROM` from the
-environment or the root `.env`, and emails every opted-in user.
+environment or the root `.env`. It emails the opted-in users who are due and
+records each send.
