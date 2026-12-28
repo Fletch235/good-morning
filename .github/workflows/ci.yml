@@ -41,6 +41,15 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
 
+  fetcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup-fetcher
+
+      - run: python -m unittest discover -s fetcher
+
   database:
     runs-on: ubuntu-latest
     services:
