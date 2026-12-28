@@ -9,6 +9,7 @@ export type Profile = {
   // "Email me each morning" opt-in
   // (see supabase/migrations/20261223000000_email_digest.sql).
   email_digest: boolean;
+  email_digest_sent_at: string | null;
   created_at: string;
 };
 

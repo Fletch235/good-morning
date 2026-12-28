@@ -8,7 +8,7 @@ import ReviewToday from "@/components/ReviewToday";
 import SolvedToggle from "@/components/SolvedToggle";
 import { getActivity } from "@/lib/activity";
 import {
-  getLatestItems,
+  getLatestAvailableItemsUpToToday,
   isHttpsUrl,
   SOURCE_LABELS,
   todayUtc,
@@ -29,7 +29,7 @@ export default async function HomePage() {
   } = await supabase.auth.getUser();
 
   // Reads with the anon key under RLS (public SELECT policy on content_items).
-  const { date, items, error } = await getLatestItems(supabase);
+  const { date, items, error } = await getLatestAvailableItemsUpToToday(supabase);
   const progress = await getSolvedProgress(
     supabase,
     user?.id,

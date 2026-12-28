@@ -1,13 +1,17 @@
 """Tests for send_digest.py. Run: python -m unittest discover -s fetcher"""
 
 import contextlib
+import datetime
 import io
+import os
 import unittest
+from unittest import mock
 
-from send_digest import build_email, run
+from postgrest import APIError
+
+from send_digest import build_email, main, resend_sender, run
 
 SITE = "https://good-morning.example"
-TODAY = "2026-12-22"
 ITEM = {
     "source": "leetcode_daily",
     "url": "https://leetcode.com/problems/two-sum/",
@@ -28,11 +32,45 @@ STORIES = [
 TOKEN = "aaaaaaaa-0000-4000-8000-00000000000a." + "f" * 64
 
 
-def capture(fn, *args):
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        code = fn(*args)
-    return code, out.getvalue()
+def december_2026_utc(day, hour, minute=0):
+    return datetime.datetime(2026, 12, day, hour, minute, tzinfo=datetime.UTC)
+
+
+def user(name, timezone=None):
+    return {
+        "user_id": f"id-{name}",
+        "email": f"{name}@example.com",
+        "unsubscribe_token": TOKEN,
+        "timezone": timezone,
+        "last_sent_at": None,
+    }
+
+
+class FakeResendAndDatabase:
+    def __init__(self, *recipients):
+        self.recipients = recipients
+        self.attempts = []
+        self.received = []
+        self.failing = set()
+
+    def run(self, now, items=(ITEM,)):
+        def send(to, email, idempotency_key):
+            name = to.removesuffix("@example.com")
+            self.attempts.append((to, idempotency_key))
+            if name in self.failing:
+                return False
+            self.received.append(name)
+            return True
+
+        def record_send_or_abort(user_id):
+            recipient = next(r for r in self.recipients if r["user_id"] == user_id)
+            recipient["last_sent_at"] = now.isoformat()
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run(list(items), self.recipients, send, record_send_or_abort, SITE, now)
+        self.output = out.getvalue()
+        return code
 
 
 class BuildEmailTest(unittest.TestCase):
@@ -82,52 +120,183 @@ class BuildEmailTest(unittest.TestCase):
         self.assertNotIn("<script>", email["html"])
 
 
-class RunTest(unittest.TestCase):
-    def test_missing_content_sends_nothing(self):
-        calls = []
-        recipients = [{"email": "a@example.com", "unsubscribe_token": TOKEN}]
+class LocalTimeTest(unittest.TestCase):
+    def assert_first_sent_at(self, timezone, too_early, on_time):
+        fakes = FakeResendAndDatabase(user("a", timezone))
+        self.assertEqual(fakes.run(too_early), 0)
+        self.assertEqual(fakes.received, [])
+        self.assertEqual(fakes.run(on_time), 0)
+        self.assertEqual(fakes.received, ["a"])
 
-        code, out = capture(run, [], recipients, lambda *a: calls.append(a), SITE, TODAY)
+    def test_ahead_of_utc(self):
+        self.assert_first_sent_at("Asia/Tokyo", december_2026_utc(22, 21, 59), december_2026_utc(22, 22))
 
-        self.assertEqual(code, 1)
-        self.assertEqual(calls, [])
-        self.assertIn(f"No content for {TODAY}", out)
-        self.assertIn("not sending", out)
+    def test_behind_utc(self):
+        self.assert_first_sent_at("America/Los_Angeles", december_2026_utc(22, 14, 59), december_2026_utc(22, 15))
 
-    def test_stories_without_a_problem_send_nothing(self):
-        calls = []
-        recipients = [{"email": "a@example.com", "unsubscribe_token": TOKEN}]
+    def test_missing_or_invalid_zone_is_utc(self):
+        for timezone in (None, "Not/AZone", "Not?AZone", "America", "../x"):
+            with self.subTest(timezone=timezone):
+                self.assert_first_sent_at(timezone, december_2026_utc(22, 6, 59), december_2026_utc(22, 7))
 
-        code, out = capture(run, STORIES, recipients, lambda *a: calls.append(a), SITE, TODAY)
+    def test_legacy_zone_name_from_browsers(self):
+        self.assert_first_sent_at("Asia/Calcutta", december_2026_utc(22, 1, 29), december_2026_utc(22, 1, 30))
 
-        self.assertEqual(code, 1)
-        self.assertEqual(calls, [])
-        self.assertIn("not sending", out)
+    def test_invalid_zone_does_not_stop_other_users(self):
+        fakes = FakeResendAndDatabase(user("bad", "Not?AZone"), user("tokyo", "Asia/Tokyo"))
+        fakes.run(december_2026_utc(22, 22))
+        self.assertEqual(fakes.received, ["bad", "tokyo"])
 
-    def test_one_email_per_recipient_and_counts_without_addresses(self):
-        calls = []
-        results = iter([True, False])
+    def test_hourly_runs_send_once_per_local_day(self):
+        fakes = FakeResendAndDatabase(user("tokyo", "Asia/Tokyo"), user("la", "America/Los_Angeles"))
+        emailed_at = {"tokyo": [], "la": []}
+        for day in (22, 23, 24):
+            for hour in range(24):
+                fakes.received.clear()
+                fakes.run(december_2026_utc(day, hour, 5))
+                for name in fakes.received:
+                    emailed_at[name].append((day, hour))
 
-        def send(to, email):
-            calls.append((to, email))
-            return next(results)
+        self.assertEqual(emailed_at["tokyo"], [(22, 0), (22, 22), (23, 22), (24, 22)])
+        self.assertEqual(emailed_at["la"], [(22, 0), (22, 15), (23, 15), (24, 15)])
 
-        recipients = [
-            {"email": "first@example.com", "unsubscribe_token": TOKEN},
-            {"email": "second@example.com", "unsubscribe_token": TOKEN},
-        ]
-        code, out = capture(run, [ITEM], recipients, send, SITE, TODAY)
 
-        self.assertEqual(code, 1)
-        self.assertEqual([to for to, _ in calls], ["first@example.com", "second@example.com"])
-        self.assertIn("sent 1, failed 1", out)
-        self.assertNotIn("@", out)
+class OncePerDayTest(unittest.TestCase):
+    def test_rerun_sends_nothing_more(self):
+        fakes = FakeResendAndDatabase(user("a"))
+        fakes.run(december_2026_utc(22, 7))
+        fakes.run(december_2026_utc(22, 7))
+        self.assertEqual(fakes.received, ["a"])
 
-    def test_all_sent_exits_zero(self):
-        recipients = [{"email": "a@example.com", "unsubscribe_token": TOKEN}]
-        code, out = capture(run, [ITEM], recipients, lambda to, email: True, SITE, TODAY)
-        self.assertEqual(code, 0)
-        self.assertIn("sent 1, failed 0", out)
+    def test_failed_send_is_retried_on_the_next_run(self):
+        fakes = FakeResendAndDatabase(user("first"), user("second"))
+        fakes.failing = {"first"}
+        self.assertEqual(fakes.run(december_2026_utc(22, 7)), 1)
+        self.assertEqual(fakes.received, ["second"])
+        self.assertIn("sent 1, failed 1", fakes.output)
+        self.assertNotIn("@", fakes.output)
+
+        fakes.failing = set()
+        self.assertEqual(fakes.run(december_2026_utc(22, 8)), 0)
+        self.assertEqual(fakes.received, ["second", "first"])
+        self.assertIn("sent 1, failed 0", fakes.output)
+
+        fakes.run(december_2026_utc(22, 9))
+        self.assertEqual(fakes.received, ["second", "first"])
+
+    def test_late_first_run_still_sends_once(self):
+        fakes = FakeResendAndDatabase(user("a"))
+        fakes.run(december_2026_utc(22, 15))
+        fakes.run(december_2026_utc(22, 16))
+        self.assertEqual(fakes.received, ["a"])
+
+    def test_idempotency_key_is_per_user_and_local_day(self):
+        fakes = FakeResendAndDatabase(user("a", "Asia/Tokyo"))
+        fakes.failing = {"a"}
+        for now in (december_2026_utc(22, 22), december_2026_utc(23, 0), december_2026_utc(23, 22)):
+            fakes.run(now)
+        self.assertEqual(
+            [key for _, key in fakes.attempts],
+            ["id-a/2026-12-23", "id-a/2026-12-23", "id-a/2026-12-24"],
+        )
+
+    def test_stops_when_a_send_cannot_be_recorded(self):
+        sent = []
+
+        def send(to, email, idempotency_key):
+            sent.append(to)
+            return True
+
+        def record_send_or_abort(user_id):
+            raise ConnectionError
+
+        with self.assertRaises(ConnectionError):
+            run([ITEM], [user("a"), user("b")], send, record_send_or_abort, SITE, december_2026_utc(22, 7))
+        self.assertEqual(sent, ["a@example.com"])
+
+
+class MainTest(unittest.TestCase):
+    def setUp(self):
+        names = ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "RESEND_API_KEY", "SITE_URL", "DIGEST_FROM"]
+        self.enterContext(mock.patch.dict(os.environ, {name: "test" for name in names}))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.enterContext(mock.patch("time.sleep"))
+        self.post = self.enterContext(mock.patch("requests.post"))
+        create_client = self.enterContext(mock.patch("supabase.create_client"))
+        self.client = create_client.return_value
+        query = self.client.table.return_value.select.return_value.eq.return_value
+        query.order.return_value.order.return_value.execute.return_value.data = [ITEM]
+
+    def test_sends_nothing_before_the_migration_has_run(self):
+        self.client.rpc.return_value.execute.side_effect = APIError({"code": "PGRST202"})
+        with self.assertRaises(APIError):
+            main()
+        self.post.assert_not_called()
+
+    def test_send_finishing_after_local_midnight_does_not_use_up_the_next_day(self):
+        recipient = user("a")
+        clock = december_2026_utc(22, 23, 59)
+
+        class Clock(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return clock.astimezone(tz)
+
+        def rpc(name, params=None):
+            if name == "mark_email_digest_sent":
+                recipient["last_sent_at"] = params["run_started_at"]
+            result = mock.Mock()
+            result.execute.return_value.data = [dict(recipient)]
+            return result
+
+        def post(*args, **kwargs):
+            nonlocal clock
+            clock += datetime.timedelta(minutes=2)
+            return mock.Mock(ok=True)
+
+        self.client.rpc.side_effect = rpc
+        self.post.side_effect = post
+        with mock.patch("datetime.datetime", Clock):
+            for clock in (clock, december_2026_utc(23, 0, 5), december_2026_utc(23, 7, 5)):
+                with self.assertRaises(SystemExit) as exit_:
+                    main()
+                self.assertEqual(exit_.exception.code, 0)
+
+        keys = [call.kwargs["headers"]["Idempotency-Key"] for call in self.post.call_args_list]
+        self.assertEqual(keys, ["id-a/2026-12-22", "id-a/2026-12-23"])
+
+
+class MissingContentTest(unittest.TestCase):
+    def test_sends_nothing_and_fails_only_when_overdue(self):
+        for now, expected in ((december_2026_utc(22, 0, 5), 0), (december_2026_utc(22, 6), 0), (december_2026_utc(22, 6, 1), 1)):
+            with self.subTest(now=now):
+                fakes = FakeResendAndDatabase(user("a", "America/Los_Angeles"))
+                self.assertEqual(fakes.run(now, items=[]), expected)
+                self.assertEqual(fakes.received, [])
+                self.assertIn("No content for 2026-12-22", fakes.output)
+
+    def test_stories_without_a_problem_count_as_missing_content(self):
+        for now, expected in ((december_2026_utc(22, 0, 5), 0), (december_2026_utc(22, 7), 1)):
+            with self.subTest(now=now):
+                fakes = FakeResendAndDatabase(user("a", "America/Los_Angeles"))
+                self.assertEqual(fakes.run(now, items=STORIES), expected)
+                self.assertEqual(fakes.received, [])
+                self.assertIn("not sending", fakes.output)
+
+    def test_sends_once_content_arrives(self):
+        fakes = FakeResendAndDatabase(user("a", "Asia/Tokyo"))
+        fakes.run(december_2026_utc(22, 0, 5), items=[])
+        fakes.run(december_2026_utc(22, 1, 5))
+        self.assertEqual(fakes.received, ["a"])
+
+
+class ResendSenderTest(unittest.TestCase):
+    def test_sends_the_idempotency_key(self):
+        with mock.patch("requests.post") as post, mock.patch("time.sleep"):
+            post.return_value.ok = True
+            send = resend_sender("key", "from@example.com")
+            self.assertTrue(send("a@example.com", {"subject": "Hi"}, "id-a/2026-12-22"))
+        self.assertEqual(post.call_args.kwargs["headers"]["Idempotency-Key"], "id-a/2026-12-22")
 
 
 if __name__ == "__main__":

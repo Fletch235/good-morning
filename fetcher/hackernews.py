@@ -1,8 +1,7 @@
+import datetime
 import os
 
 import requests
-
-from send_digest import today_utc
 
 API = "https://hacker-news.firebaseio.com/v0"
 STORY_COUNT = 3
@@ -43,7 +42,7 @@ def main():
     from dotenv import load_dotenv
     from supabase import create_client
 
-    today = today_utc()
+    today = datetime.datetime.now(datetime.UTC).date().isoformat()
     rows = [to_row(story, rank, today) for rank, story in enumerate(top_stories(fetch_json), 1)]
 
     load_dotenv()
