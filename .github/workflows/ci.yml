@@ -77,10 +77,20 @@ jobs:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v6
         with:
           python-version: "3.15"
+
+      - run: python -m unittest discover -s supabase/ci
+
+      - name: Check applied migrations are unchanged
+        if: github.event_name == 'pull_request'
+        run: python supabase/ci/check_migrations.py "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
 
       - name: Create Supabase stubs
         run: psql -v ON_ERROR_STOP=1 -f supabase/ci/stubs.sql

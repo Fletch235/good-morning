@@ -55,7 +55,8 @@ The schema lives in `supabase/migrations`. To change it, add a new
 `supabase/migrations/<timestamp>_<name>.sql` with a timestamp later than every
 file already there.
 
-1. On the pull request, the `database` job in CI applies every migration to an
+1. On the pull request, the `database` job in CI fails if an existing migration
+   file is edited, renamed or deleted. It then applies every migration to an
    empty Postgres, checks that each `on_conflict` in `fetcher/*.py` matches a
    unique index, and runs every file in `supabase/tests`.
 2. When the change reaches `main`, the `migrate` job runs `supabase db push`
@@ -72,6 +73,11 @@ If a migration fails, the `migrate` job fails. The last `Applying migration ...`
 line in its log names the file, and that file's changes are rolled back. Files
 before it stay applied. Fix the file and merge, or re-run the job if the cause
 was temporary.
+
+A fix changes the failed file, so the pull request's `database` job fails and
+names it. That is expected only for a file that was never applied. Check that no
+other file is named, then merge anyway. The job's later steps are skipped on the
+pull request, but they run on the push to `main` before `migrate`.
 
 Vercel deploys `main` on merge without waiting for the `migrate` job, so new code
 can be live before its migration, or without it if the job fails.
