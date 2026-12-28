@@ -300,11 +300,16 @@ What it does:
    sent**: every write is checked against that list, so the `service_role`
    key can never be uploaded.
 6. Deploys `main` from GitHub (not your working tree) to production and waits
-   until it is READY. It skips this when production is already READY at
-   `main`'s latest commit and no Production value changed (Preview-only
-   changes apply to the next preview build without a production rebuild).
-7. Smoke-tests `/`, `/login` and `/auth/error` on the production URL. All three
-   must return 200.
+   until the deployment is on the production domain, which includes waiting for
+   the Deployment Checks (§2). If a check fails, it exits with an error that
+   names the check, and the previous version stays live. It skips deploying when
+   `main`'s latest commit has already been moved to the production domain and no
+   Production value changed (Preview-only changes apply to the next preview
+   build without a production rebuild). If a deployment of that commit is still
+   building or held by the checks, it waits for that one instead of starting
+   another.
+7. Smoke-tests `/`, `/login` and `/auth/error` on the production URL, only after
+   the deployment is on the production domain. All three must return 200.
 8. Prints the production URL and the Supabase Site URL and Redirect URLs to
    set (§3). With `SUPABASE_ACCESS_TOKEN` set (from
    https://supabase.com/dashboard/account/tokens) it sets them itself. It keeps

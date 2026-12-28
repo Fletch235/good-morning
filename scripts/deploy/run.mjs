@@ -34,7 +34,7 @@ import { schemaProblem } from "./schema.mjs";
 
 const KNOWN_FLAGS = new Set(["--dry-run", "--replace-unreadable"]);
 const POLL_INTERVAL_MS = 5_000;
-const DEPLOY_TIMEOUT_MS = 15 * 60_000;
+const DEPLOY_TIMEOUT_MINUTES = 45;
 const SMOKE_ATTEMPTS = 12;
 
 function vercelClient({ fetch, token, teamId }) {
@@ -262,9 +262,9 @@ export async function run(deps) {
     for (const line of describeEnvPlan(envPlan)) log(line);
     log(
       decision === "skip"
-        ? `  deploy: skip (production is already READY at ${headSha.slice(0, 7)})`
+        ? `  deploy: skip (${headSha.slice(0, 7)} is already live in production)`
         : decision.startsWith("wait:")
-          ? `  deploy: wait for the in-progress deployment of ${headSha.slice(0, 7)}`
+          ? `  deploy: wait for the existing deployment of ${headSha.slice(0, 7)} to go live`
           : `  deploy: deploy ${PRODUCTION_BRANCH} (${headSha.slice(0, 7)}) to production`,
     );
 
@@ -361,29 +361,47 @@ export async function run(deps) {
       log(`Started production deployment of ${headSha.slice(0, 7)}.`);
     } else if (decision.startsWith("wait:")) {
       deploymentId = decision.slice("wait:".length);
-      log("Waiting for the deployment that is already in progress.");
+      log(`Waiting for the existing deployment of ${headSha.slice(0, 7)} to go live.`);
     } else {
       log("Production is already up to date; not redeploying.");
     }
 
     let deploymentAliases = [];
     if (deploymentId) {
-      const deadline = DEPLOY_TIMEOUT_MS / POLL_INTERVAL_MS;
+      const deadline = (DEPLOY_TIMEOUT_MINUTES * 60_000) / POLL_INTERVAL_MS;
+      let loggedHeld = false;
       for (let i = 0; ; i++) {
         const d = await vercel.get(`/v13/deployments/${deploymentId}`);
-        const { state, inspectorUrl } = normalizeDeployment(d);
-        if (state === "READY") {
+        const { state, promoted, checksState, inspectorUrl } = normalizeDeployment(d);
+        if (promoted) {
           deploymentAliases = d.alias ?? [];
-          log("Deployment is READY.");
+          log("Deployment is live on the production domain.");
           break;
         }
         if (state === "ERROR" || state === "CANCELED") {
           log(`Deployment ${state}. Build logs: ${inspectorUrl ?? `https://vercel.com (deployment ${deploymentId})`}`);
           return 1;
         }
-        if (i >= deadline) {
-          log(`Deployment still ${state} after 15 minutes. Check ${inspectorUrl ?? "the Vercel dashboard"}.`);
+        if (checksState === "failed") {
+          const runs = (await vercel.get(`/v2/deployments/${deploymentId}/check-runs`))?.runs ?? [];
+          log("Deployment Checks did not pass, so the previous version is still live:");
+          for (const r of runs.filter((r) => r.blocks === "deployment-alias" && r.conclusion !== "succeeded")) {
+            log(`  - ${r.name}: ${r.conclusion ?? r.status}${r.externalUrl ? ` (${r.externalUrl})` : ""}`);
+          }
+          log("Fix or re-run the failed job in GitHub, then run this script again.");
           return 1;
+        }
+        const held = state === "READY";
+        if (i >= deadline) {
+          log(
+            `Deployment still ${held ? "READY but not on the production domain" : state} after ${DEPLOY_TIMEOUT_MINUTES} minutes. ` +
+              `Check ${inspectorUrl ?? "the Vercel dashboard"}.`,
+          );
+          return 1;
+        }
+        if (held && !loggedHeld) {
+          log("Deployment is built. Waiting for its Deployment Checks and the production domain.");
+          loggedHeld = true;
         }
         await sleep(POLL_INTERVAL_MS);
       }

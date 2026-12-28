@@ -254,10 +254,16 @@ export function planProjectSettings(project) {
 
 const IN_PROGRESS = new Set(["QUEUED", "BUILDING", "INITIALIZING"]);
 
+/**
+ * READY only means the build finished. PROMOTED means Vercel moved the
+ * deployment to the production domain, which Deployment Checks can hold back.
+ */
 export function normalizeDeployment(d) {
   return {
     id: d.uid ?? d.id,
     state: d.readyState ?? d.state,
+    promoted: d.readySubstate === "PROMOTED",
+    checksState: d.checks?.["deployment-alias"]?.state ?? null,
     sha: d.meta?.githubCommitSha ?? d.gitSource?.sha ?? null,
     created: d.createdAt ?? d.created ?? 0,
     url: d.url ?? null,
@@ -273,11 +279,10 @@ export function normalizeDeployment(d) {
 export function decideDeploy({ deployments = [], headSha, envChanged }) {
   if (envChanged) return "create";
   const list = deployments.map(normalizeDeployment).sort((a, b) => b.created - a.created);
-  const building = list.find((d) => d.sha === headSha && IN_PROGRESS.has(d.state));
-  if (building) return `wait:${building.id}`;
-  const latestReady = list.find((d) => d.state === "READY");
-  if (latestReady && latestReady.sha === headSha) return "skip";
-  return "create";
+  const latestHead = list.find((d) => d.sha === headSha && (IN_PROGRESS.has(d.state) || d.state === "READY"));
+  if (latestHead && !latestHead.promoted) return `wait:${latestHead.id}`;
+  const latestPromoted = list.find((d) => d.promoted);
+  return latestPromoted?.sha === headSha ? "skip" : "create";
 }
 
 /**

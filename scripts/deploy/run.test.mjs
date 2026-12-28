@@ -21,6 +21,8 @@ const json = (body, status = 200) =>
 function fakeWorld({
   projects = [],
   deployments = [],
+  apiCreatedCheckStatesPerPoll,
+  checkRuns = [],
   supabaseAuth = null,
   encryptedList = false,
   authSettings = () => json({ external: { google: true } }),
@@ -40,6 +42,15 @@ function fakeWorld({
   }
   const findProject = (idOrName) => state.projects.find((p) => p.id === idOrName || p.name === idOrName);
   const publicProject = ({ envs, ...rest }) => structuredClone(rest);
+  const hasNoChecks = (d) => !d.checkStatesPerPoll;
+  const isPromoted = (d) => d.readyState === "READY" && (hasNoChecks(d) || d.checkStatesPerPoll[0] === "succeeded");
+  const advanceToNextCheckStateOrKeepLast = (d) => {
+    if (d.checkStatesPerPoll.length > 1) d.checkStatesPerPoll.shift();
+  };
+  const releaseFields = (d) => ({
+    ...(d.readyState === "READY" && { readySubstate: isPromoted(d) ? "PROMOTED" : "STAGED" }),
+    ...(d.checkStatesPerPoll && { checks: { "deployment-alias": { state: d.checkStatesPerPoll[0] } } }),
+  });
 
   async function fetch(url, init = {}) {
     const method = init.method ?? "GET";
@@ -127,7 +138,7 @@ function fakeWorld({
       return json({
         deployments: state.deployments
           .filter((d) => d.projectId === u.searchParams.get("projectId"))
-          .map((d) => ({ uid: d.id, state: d.readyState, meta: { githubCommitSha: d.sha }, created: d.created })),
+          .map((d) => ({ uid: d.id, state: d.readyState, meta: { githubCommitSha: d.sha }, created: d.created, ...releaseFields(d) })),
       });
     }
     if (route === "POST /v13/deployments") {
@@ -136,20 +147,27 @@ function fakeWorld({
       assert.equal(body.gitSource.ref, "main");
       assert.equal(body.gitSource.repoId, p.link.repoId);
       const d = { id: `dpl_${state.nextId++}`, projectId: p.id, readyState: "BUILDING", sha: body.gitSource.sha, created: state.nextId };
+      if (apiCreatedCheckStatesPerPoll) d.checkStatesPerPoll = [...apiCreatedCheckStatesPerPoll];
       state.deployments.push(d);
       return json({ id: d.id, readyState: d.readyState });
     }
+    if (route === "GET /v2/deployments" && seg[3] === "check-runs") return json({ runs: checkRuns });
     if (route === "GET /v13/deployments") {
       const d = state.deployments.find((x) => x.id === seg[2]);
       if (d.readyState === "BUILDING") {
         d.readyState = "READY"; // ready on the second poll
         return json({ id: d.id, readyState: "BUILDING" });
       }
+      if (!isPromoted(d)) {
+        const held = { id: d.id, readyState: d.readyState, ...releaseFields(d) };
+        advanceToNextCheckStateOrKeepLast(d);
+        return json(held);
+      }
       const p = findProject(d.projectId);
       const aliases = [`${p.name}-x1y2.vercel.app`, `${p.name}-${TEAM_SLUG}.vercel.app`, `${p.name}-git-main-${TEAM_SLUG}.vercel.app`];
       p.targets = { production: { id: d.id, alias: aliases } };
       state.publicHosts.add(aliases[0]);
-      return json({ id: d.id, readyState: d.readyState, alias: aliases });
+      return json({ id: d.id, readyState: d.readyState, alias: aliases, ...releaseFields(d) });
     }
     throw new Error(`fake Vercel: unhandled ${method} ${u.pathname}`);
   }
@@ -414,6 +432,64 @@ test("existing integration project, production READY at HEAD: adds Preview vars 
   assert.deepEqual(second.mutations, []);
   assert.match(second.out, /Smoke test passed/);
   assert.match(second.out, /No changes made\./);
+});
+
+const OLD_HOST = "web-abc123.vercel.app";
+const failedCheckRuns = [
+  {
+    name: "database",
+    status: "completed",
+    conclusion: "failed",
+    blocks: "deployment-alias",
+    externalUrl: "https://github.com/Fletch235/good-morning/actions/runs/1/job/2",
+  },
+  { name: "migrate", status: "completed", conclusion: "skipped", blocks: "deployment-alias", externalUrl: null },
+];
+
+function worldServingOldCommit({ held = [], ...options }) {
+  const project = { ...integrationProject(), targets: { production: { id: "dpl_old", alias: [OLD_HOST] } } };
+  return fakeWorld({
+    projects: [project],
+    deployments: [
+      { id: "dpl_old", projectId: project.id, readyState: "READY", sha: "b".repeat(40), created: 1 },
+      ...held.map((d) => ({ projectId: project.id, readyState: "READY", sha: HEAD_SHA, created: 2, ...d })),
+    ],
+    ...options,
+  });
+}
+
+const isDeploymentPoll = (r) => r.method === "GET" && r.path.startsWith("/v13/deployments/");
+const isProductionHost = (r) => r.host.endsWith(".vercel.app");
+const startedDeployments = (res) => res.mutations.filter((r) => r.path === "/v13/deployments");
+
+test("HEAD is READY but its Deployment Checks are pending: waits for them, then smoke-tests", async () => {
+  const world = worldServingOldCommit({ held: [{ id: "dpl_head", checkStatesPerPoll: ["pending", "pending", "succeeded"] }] });
+  const res = await runWith(world, fakeFs({ [ENV_LOCAL]: goodEnvLocal }));
+  assert.equal(res.code, 0, res.out);
+  assert.deepEqual(startedDeployments(res), []);
+  assert.equal(res.requests.filter(isDeploymentPoll).length, 3);
+  const firstSmokeTest = res.requests.findIndex(isProductionHost);
+  assert.ok(firstSmokeTest > res.requests.findLastIndex(isDeploymentPoll), "smoke test starts after the last poll");
+  assert.match(res.out, /Smoke test passed/);
+});
+
+test("HEAD is READY but a Deployment Check already failed: names the check and doesn't smoke-test or redeploy", async () => {
+  const world = worldServingOldCommit({ held: [{ id: "dpl_head", checkStatesPerPoll: ["failed"] }], checkRuns: failedCheckRuns });
+  const res = await runWith(world, fakeFs({ [ENV_LOCAL]: goodEnvLocal }));
+  assert.equal(res.code, 1, res.out);
+  assert.match(res.out, /database: failed .*actions\/runs\/1\/job\/2/);
+  assert.doesNotMatch(res.out, /deploy: skip/);
+  assert.deepEqual(startedDeployments(res), []);
+  assert.ok(!res.requests.some(isProductionHost), "no smoke test");
+});
+
+test("a Deployment Check fails on the deployment the script started: names the check and doesn't smoke-test", async () => {
+  const world = worldServingOldCommit({ apiCreatedCheckStatesPerPoll: ["pending", "failed"], checkRuns: failedCheckRuns });
+  const res = await runWith(world, fakeFs({ [ENV_LOCAL]: goodEnvLocal }));
+  assert.equal(res.code, 1, res.out);
+  assert.equal(startedDeployments(res).length, 1);
+  assert.match(res.out, /database: failed/);
+  assert.ok(!res.requests.some(isProductionHost), "no smoke test");
 });
 
 test("Google sign-in disabled: still prints the Supabase URLs, then fails and says where to enable it", async () => {
