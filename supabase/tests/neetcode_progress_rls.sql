@@ -19,6 +19,7 @@ as $$
 declare
   n integer;
   due text;
+  times timestamptz[];
   other_card jsonb;
 begin
   select review_card into strict other_card from public.neetcode_progress
@@ -51,6 +52,11 @@ begin
   if due is distinct from '2026-12-02T00:00:00.000Z' then
     raise exception 'FAIL (%): reads back due date % after marking a problem done', me, due;
   end if;
+  select review_times into times from public.neetcode_progress
+    where leetcode_slug = 'valid-anagram';
+  if times is distinct from '{}' then
+    raise exception 'FAIL (%): has review times % before any review', me, times;
+  end if;
 
   update public.neetcode_progress set review_card = '{"due": "2026-12-03T00:00:00.000Z"}'
     where user_id = me and leetcode_slug = 'contains-duplicate';
@@ -58,6 +64,18 @@ begin
     where leetcode_slug = 'contains-duplicate';
   if due is distinct from '2026-12-03T00:00:00.000Z' then
     raise exception 'FAIL (%): reads back due date % after rating a review', me, due;
+  end if;
+  select review_times into times from public.neetcode_progress
+    where leetcode_slug = 'contains-duplicate';
+  if times is distinct from array[now()] then
+    raise exception 'FAIL (%): has review times % after one review, expected now', me, times;
+  end if;
+  update public.neetcode_progress set review_card = '{"due": "2026-12-04T00:00:00.000Z"}'
+    where user_id = me and leetcode_slug = 'contains-duplicate';
+  select review_times into times from public.neetcode_progress
+    where leetcode_slug = 'contains-duplicate';
+  if times is distinct from array[now(), now()] then
+    raise exception 'FAIL (%): has review times % after two reviews, expected both', me, times;
   end if;
 
   update public.neetcode_progress set review_card = '{"due": "2099-01-01T00:00:00.000Z"}'
@@ -100,6 +118,13 @@ begin
   begin
     update public.neetcode_progress set done_at = now() - interval '1 day' where user_id = me;
     raise exception 'FAIL (%): was allowed to update done_at', me;
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    update public.neetcode_progress set review_times = '{}' where user_id = me;
+    raise exception 'FAIL (%): was allowed to update review_times', me;
   exception when insufficient_privilege then
     null;
   end;

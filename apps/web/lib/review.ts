@@ -9,7 +9,7 @@ import {
 import type { StoredCard } from "@/types/database";
 
 const MAX_REVIEWS_SHOWN = 3;
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 const dayScheduler = fsrs({ enable_short_term: false });
 

@@ -61,18 +61,26 @@ async function renderSignedIn({
   neetcodeProgress = Response.json([]),
   dueReviews = Response.json([]),
   contentProgress = Response.json([]),
+  dailySolves = Response.json([]),
+  neetcodeSolves = Response.json([]),
 }: {
   profile?: { timezone: string; email_digest: boolean };
   neetcodeProgress?: Response;
   dueReviews?: Response;
   contentProgress?: Response;
+  dailySolves?: Response;
+  neetcodeSolves?: Response;
 } = {}) {
   const answers: Record<string, (query: URLSearchParams) => Response> = {
     "/rest/v1/content_items": () => Response.json([ROW]),
     "/rest/v1/profiles": () => Response.json([profile]),
-    "/rest/v1/neetcode_progress": (query) =>
-      query.get("select")?.includes("review_card") ? dueReviews : neetcodeProgress,
-    "/rest/v1/content_progress": () => contentProgress,
+    "/rest/v1/neetcode_progress": (query) => {
+      const select = query.get("select");
+      if (select?.includes("review_times")) return neetcodeSolves;
+      return select?.includes("review_card") ? dueReviews : neetcodeProgress;
+    },
+    "/rest/v1/content_progress": (query) =>
+      query.get("select") === "solved_at" ? dailySolves : contentProgress,
   };
   const client = createSupabaseClient("https://db.test", "anon-key", {
     global: {
@@ -306,6 +314,76 @@ describe("Review today section", () => {
     expect(html).toContain("Couldn't load your reviews. Try again later.");
     expect(html).toContain("Mark done</button>");
     expect(html).toContain("Solve on LeetCode");
+  });
+});
+
+describe("streak section", () => {
+  const dayLabels = (html: string) =>
+    [...html.matchAll(/<li class="activity-day[^>]*>.*?<\/li>/g)].map(
+      ([cell]) => cell.match(/<span class="visually-hidden">(.*?)<\/span>/)?.[1],
+    );
+
+  it("prompts a new user to solve their first problem, with no count or row", async () => {
+    const html = await renderSignedIn();
+    expect(html).toContain("Solve your first problem to start a streak.");
+    expect(html).not.toContain("day streak");
+    expect(dayLabels(html)).toEqual([]);
+  });
+
+  it("counts daily solves, NeetCode problems and reviews, above today's cards", async () => {
+    const html = await renderSignedIn({
+      dailySolves: Response.json([{ solved_at: "2026-12-23T11:00:00Z" }]),
+      neetcodeSolves: Response.json([
+        { done_at: "2026-12-21T20:00:00Z", review_times: ["2026-12-22T20:00:00Z"] },
+      ]),
+    });
+    expect(html).toContain("3 day streak");
+    const labels = dayLabels(html);
+    expect(labels).toHaveLength(30);
+    expect(labels[0]).toBe("November 24: no solve");
+    expect(labels.slice(-4)).toEqual([
+      "December 20: no solve",
+      "December 21: solved",
+      "December 22: solved",
+      "December 23: solved",
+    ]);
+    expect(html.indexOf("<h2>Your streak</h2>")).toBeLessThan(html.indexOf("<h2>Today</h2>"));
+  });
+
+  it("asks a user whose streak ended to start a new one, and keeps the row", async () => {
+    const html = await renderSignedIn({
+      dailySolves: Response.json([{ solved_at: "2026-12-20T20:00:00Z" }]),
+    });
+    expect(html).toContain("Solve a problem today to start a new streak.");
+    expect(html).not.toContain("Solve your first problem");
+    expect(html).not.toContain("0 day streak");
+    expect(dayLabels(html)).toContain("December 20: solved");
+  });
+
+  it("shows an error line without hiding the cards when the history fails to load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const html = await renderSignedIn({
+      dueReviews: Response.json([
+        {
+          leetcode_slug: "two-sum",
+          review_card: scheduleReview(null, "Again", "UTC", new Date("2026-12-19T12:00:00Z")),
+        },
+      ]),
+      neetcodeSolves: Response.json(
+        { code: "42703", message: "column neetcode_progress.review_times does not exist" },
+        { status: 400 },
+      ),
+    });
+    expect(html).toContain("Couldn't load your streak. Try again later.");
+    expect(html).not.toContain("Solve your first problem");
+    expect(html).toContain("Solve on LeetCode");
+    expect(html).toContain("<h2>Review today</h2>");
+    expect(html).toContain("Mark done</button>");
+  });
+
+  it("is hidden for signed-out visitors", async () => {
+    const { html } = await renderHome([ROW]);
+    expect(html).not.toContain("Your streak");
   });
 });
 

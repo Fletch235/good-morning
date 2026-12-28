@@ -1,10 +1,12 @@
 import Link from "next/link";
+import ActivityStreak from "@/components/ActivityStreak";
 import EmailDigestToggle from "@/components/EmailDigestToggle";
 import HackerNewsCard from "@/components/HackerNewsCard";
 import NeetCodeCard from "@/components/NeetCodeCard";
 import ProblemTitle from "@/components/ProblemTitle";
 import ReviewToday from "@/components/ReviewToday";
 import SolvedToggle from "@/components/SolvedToggle";
+import { getActivity } from "@/lib/activity";
 import {
   getLatestItems,
   isHttpsUrl,
@@ -35,13 +37,14 @@ export default async function HomePage() {
   );
   const stories = items.filter((item) => item.source === "hackernews");
   const otherItems = items.filter((item) => item.source !== "hackernews");
-  const [neetCodeToday, reviews, offerEmail] = user
+  const [activity, neetCodeToday, reviews, offerEmail] = user
     ? await Promise.all([
+        getActivity(supabase, user.id),
         getNeetCodeToday(supabase, user.id),
         getDueReviews(supabase, user.id),
         hasEmailOff(supabase, user.id),
       ])
-    : [null, null, false];
+    : [null, null, null, false];
 
   return (
     <>
@@ -54,6 +57,8 @@ export default async function HomePage() {
       ) : (
         <SignUpPitch />
       )}
+
+      {activity ? <ActivityStreak activity={activity} /> : null}
 
       {error ? (
         <p className="error">Couldn&apos;t load today&apos;s content. Try again later.</p>
