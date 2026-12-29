@@ -21,6 +21,7 @@ export type ContentItem = {
   url: string;
   discussion_url: string | null;
   title: string;
+  answer: string | null;
   difficulty: string | null; // "Easy" | "Medium" | "Hard" for LeetCode
   tags: string[] | null;
   date: string | null; // YYYY-MM-DD, LeetCode's UTC day

@@ -1,6 +1,6 @@
 export const SCHEMA = {
   profiles: ["id", "display_name", "timezone", "created_at", "email_digest", "email_digest_sent_at"],
-  content_items: ["id", "source", "url", "title", "difficulty", "tags", "date", "fetched_at", "rank", "discussion_url"],
+  content_items: ["id", "source", "url", "title", "difficulty", "tags", "date", "fetched_at", "rank", "discussion_url", "answer"],
   neetcode_progress: ["user_id", "leetcode_slug", "done_at", "review_card", "review_times"],
   content_progress: ["user_id", "content_item_id", "solved_at"],
 };

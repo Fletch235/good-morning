@@ -14,6 +14,7 @@ RESEND_URL = "https://api.resend.com/emails"
 SOURCE_LABELS = {
     "leetcode_daily": "LeetCode daily",
     "system_design": "System design",
+    "flashcard": "CS fundamentals flashcard",
     "hackernews": "Hacker News",
 }
 
@@ -40,8 +41,8 @@ def due_local_date(recipient, now):
     return local_now.date()
 
 
-def problem_then_reading_then_stories(item):
-    return {"leetcode_daily": 0, "hackernews": 2}.get(item["source"], 1)
+def problem_then_reading_then_flashcard_then_stories(item):
+    return {"leetcode_daily": 0, "flashcard": 2, "hackernews": 3}.get(item["source"], 1)
 
 
 def build_email(items, site_url, token):
@@ -50,7 +51,7 @@ def build_email(items, site_url, token):
     unsubscribe_page = f"{site_url}/unsubscribe?token={quoted}"
     one_click = f"{site_url}/api/unsubscribe?token={quoted}"
 
-    items = sorted(items, key=problem_then_reading_then_stories)
+    items = sorted(items, key=problem_then_reading_then_flashcard_then_stories)
     lead = items[0]
     subject = f"Good morning: {lead['title']}"
     if lead.get("difficulty"):

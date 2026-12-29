@@ -1,0 +1,322 @@
+[
+  {
+    "topic": "Operating systems",
+    "question": "What do threads in one process share, and what does each thread keep for itself?",
+    "answer": "They share the address space, so they see the same code, globals and heap, and they share open files. Each thread has its own stack, registers and program counter."
+  },
+  {
+    "topic": "Networking",
+    "question": "Why does TCP use three messages, not two, to open a connection?",
+    "answer": "Each side picks a starting sequence number and needs to know the other side received it. The SYN carries the client's number, the SYN-ACK confirms it and carries the server's, and the final ACK confirms the server's. The last step also stops an old duplicate SYN from opening a connection the client does not want."
+  },
+  {
+    "topic": "Databases",
+    "question": "What does each letter of ACID promise about a transaction?",
+    "answer": "Atomicity: all of its changes happen or none do. Consistency: it takes the database from one state that satisfies the declared constraints to another. Isolation: concurrent transactions do not interfere beyond what the isolation level allows. Durability: once committed, its changes survive a crash."
+  },
+  {
+    "topic": "Data structures",
+    "question": "A hash table lookup takes O(1) time on average. When does it become O(n)?",
+    "answer": "When many keys land in the same bucket, because of a poor hash function, keys chosen by an attacker or a table that is too full. The lookup then has to compare against each of them. Resizing and a randomly seeded hash make this unlikely, and some implementations turn a long bucket into a balanced tree."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "What does the kernel do when a program hits a page fault?",
+    "answer": "It first checks whether the address belongs to a valid mapping that allows the access. If so, it supplies the page, for example by reading it from disk or handing over a zeroed one, and the instruction runs again. If not, the program is at fault, and on Unix it receives a signal such as SIGSEGV."
+  },
+  {
+    "topic": "Networking",
+    "question": "When would you choose UDP over TCP, and what do you give up?",
+    "answer": "UDP suits cases where late data is useless or a round trip of setup costs too much, such as live voice, games and short DNS queries. You give up delivery guarantees, ordering, and built-in flow and congestion control. The application has to add whichever of those it needs."
+  },
+  {
+    "topic": "Databases",
+    "question": "Why not add an index to every column?",
+    "answer": "Every insert and delete, and every update that touches an indexed column, has to maintain the index, and each index takes up disk space and memory. An index on a column with few distinct values often goes unused because scanning the table is cheaper. Index the columns that your real queries filter, join or sort on."
+  },
+  {
+    "topic": "Data structures",
+    "question": "Appending to a dynamic array sometimes copies every element. Why is an append still O(1) amortized?",
+    "answer": "The array grows by a constant factor, such as doubling, so the copies become rarer as it gets bigger. Over n appends, the total number of elements copied is proportional to n, which is a constant amount per append. Growing by a fixed number of slots would make the total quadratic."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "Which four conditions must all hold for a deadlock, and how can a program rule one out?",
+    "answer": "Mutual exclusion, hold and wait, no preemption, and circular wait. If every thread takes locks in the same fixed order, a circular wait cannot form."
+  },
+  {
+    "topic": "Networking",
+    "question": "A recursive DNS resolver has nothing cached. What steps does it take to find the address of www.example.com?",
+    "answer": "It asks a root server, which refers it to the servers for com. Those refer it to the authoritative servers for example.com, which return the address record. The resolver caches the answers for as long as their TTLs allow."
+  },
+  {
+    "topic": "Databases",
+    "question": "You have a B-tree index on (last_name, first_name). Why does it help little with a query that filters only on first_name?",
+    "answer": "The entries are sorted by last_name first, so rows with the same first_name are spread across the whole index. The database cannot jump to one contiguous range. Some databases can scan the whole index or skip through it, but an index that starts with first_name is usually much better."
+  },
+  {
+    "topic": "Data structures",
+    "question": "When would you pick a balanced search tree over a hash table?",
+    "answer": "When you need the keys in order: range queries, the next larger key, the minimum and maximum, or a sorted walk. A balanced tree also guarantees O(log n) for each operation. A hash table is usually faster for plain lookups but keeps no useful order."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "How does a mutex differ from a counting semaphore?",
+    "answer": "A mutex lets one thread in at a time, and the thread that locked it is expected to unlock it. A counting semaphore holds a number of permits, so several threads can proceed at once, and any thread may release a permit. That makes a semaphore suitable for signalling or for limiting use of a pool."
+  },
+  {
+    "topic": "Networking",
+    "question": "During a TLS handshake, what does the server's certificate prove, and what does it not prove?",
+    "answer": "The certificate binds a public key to a domain name, signed by an authority the client trusts, and the server shows it holds the matching private key. It does not prove that the site is honest or safe. It only shows you are talking to whoever controls that name."
+  },
+  {
+    "topic": "Databases",
+    "question": "How do a dirty read, a non-repeatable read and a phantom read differ?",
+    "answer": "A dirty read sees another transaction's uncommitted change. A non-repeatable read gets a different value when it reads the same row again, because another transaction committed an update in between. A phantom read repeats a search and finds that the set of matching rows has changed."
+  },
+  {
+    "topic": "Data structures",
+    "question": "A binary heap is stored in an array that starts at index 0. Where are the children of the node at index i, and why are no pointers needed?",
+    "answer": "They are at 2i + 1 and 2i + 2, and the parent of i is at (i - 1) / 2 rounded down. The heap is a complete tree, filled level by level with no gaps, so positions alone describe its shape."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "Why does a system call cost more than an ordinary function call?",
+    "answer": "The CPU has to switch from user mode to kernel mode and back, saving and restoring registers on the way. The kernel must also validate the arguments because it cannot trust the caller. A normal call stays in user mode and does little more than jump and use the stack."
+  },
+  {
+    "topic": "Networking",
+    "question": "How does TCP flow control differ from congestion control?",
+    "answer": "Flow control protects the receiver: it advertises a window that says how much more data it can buffer. Congestion control protects the network: the sender limits itself based on signs such as packet loss or rising delay. The amount in flight is capped by the smaller of the two windows."
+  },
+  {
+    "topic": "Databases",
+    "question": "How does multiversion concurrency control let readers and writers avoid blocking each other?",
+    "answer": "An update creates a new version of the row and keeps the old one available. Each reader uses a snapshot and sees only the versions that were committed when that snapshot was taken. Two writers of the same row still conflict, and old versions have to be cleaned up later."
+  },
+  {
+    "topic": "Data structures",
+    "question": "Scanning an array is usually much faster than walking a linked list of the same length. Why, when both are O(n)?",
+    "answer": "Array elements sit next to each other, so each cache line brings in several of them and the CPU can prefetch the rest. List nodes may be scattered, so each step can miss the cache, and the next address is unknown until the current node has loaded. Big O notation hides that constant factor."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "Two threads each run count += 1 a thousand times on one shared variable with no lock. Why can the result be less than 2000?",
+    "answer": "The increment is really a read, an add and a write. Both threads can read the same old value and then write back the same new one, which loses an update. An atomic increment or a lock around the statement fixes it."
+  },
+  {
+    "topic": "Networking",
+    "question": "HTTP/2 sends many requests over one TCP connection. Why can one lost packet still delay all of them?",
+    "answer": "TCP delivers bytes strictly in order, so data that arrived after the gap waits until the lost packet is resent, even if it belongs to other streams. HTTP/3 runs on QUIC, which orders each stream separately, so a loss mainly delays the streams whose data was lost."
+  },
+  {
+    "topic": "Databases",
+    "question": "How can a database keep a committed change after a crash if the table's pages were not yet written to disk?",
+    "answer": "It uses a write-ahead log. The change is appended to the log and flushed to durable storage before the commit is reported, and the data pages can follow later. After a crash, the database replays the log to restore the committed changes."
+  },
+  {
+    "topic": "Data structures",
+    "question": "How long does it take to look up a word in a trie, and what does a trie offer that a hash table does not?",
+    "answer": "It takes time proportional to the length of the word, however many words are stored, if each node finds its child in constant time. Words with a common prefix share a path, so a trie can list everything that starts with a prefix. The cost is memory for the nodes and their child links."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "What does the TLB store, and what happens when a lookup misses?",
+    "answer": "It caches recent translations from virtual pages to physical frames. On a miss, the page table has to be walked, by hardware on x86 and ARM or by the operating system on some other designs, and the result is then cached. A TLB miss alone is not a page fault, because the page may well be in memory."
+  },
+  {
+    "topic": "Networking",
+    "question": "Which common HTTP methods are idempotent, and why does that matter when a request times out?",
+    "answer": "GET, HEAD, PUT and DELETE are defined as idempotent, so repeating one is meant to have the same effect on the server as sending it once. A client can safely retry them when it does not know whether the first attempt arrived. POST has no such guarantee, so APIs often accept an idempotency key for it."
+  },
+  {
+    "topic": "Databases",
+    "question": "What is the N+1 query problem, and how do you fix it?",
+    "answer": "Code loads a list with one query and then runs another query for each of its N rows, so network round trips dominate the time. Fetch the related rows together, using a join or a second query with an IN list. ORMs often cause it through lazy loading and usually offer an eager loading option."
+  },
+  {
+    "topic": "Data structures",
+    "question": "You insert the numbers 1 to n in sorted order into a plain binary search tree. What shape results, and how do balanced trees avoid it?",
+    "answer": "Each number goes to the right of the previous one, so the tree is effectively a linked list and a search takes O(n). AVL and red-black trees use rotations after updates to keep the height O(log n)."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "Why can fork() return quickly even when the parent process uses gigabytes of memory?",
+    "answer": "Modern Unix systems use copy-on-write. Parent and child share the same physical pages, marked read-only, and the kernel copies a page only when one of them writes to it. The page tables still have to be set up, so a very large parent does make fork somewhat slower."
+  },
+  {
+    "topic": "Networking",
+    "question": "What is the difference between HTTP status 401 and 403?",
+    "answer": "401 means the request lacks valid credentials, so signing in may help. 403 means the server understood the request but refuses it, and the same credentials will not change that. Some servers return 404 in place of 403 to avoid revealing that a resource exists."
+  },
+  {
+    "topic": "Databases",
+    "question": "What problem does normalizing a schema solve, and why might you undo some of it?",
+    "answer": "Normalizing stores each fact in one place, so an update cannot leave two copies that disagree. The cost is more joins when reading. Teams sometimes duplicate data on purpose for a slow, frequent read, and then they must keep the copies in step."
+  },
+  {
+    "topic": "Data structures",
+    "question": "How can you build a queue from two stacks, and what does each operation cost?",
+    "answer": "Push new items onto an inbox stack. To dequeue, pop from an outbox stack, and when it is empty, first move everything from the inbox to it, which reverses the order. One dequeue can take O(n), but each item moves at most once, so operations are O(1) amortized."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "What is a zombie process on Unix, and how does it go away?",
+    "answer": "It is a process that has exited but whose exit status has not been collected. Its memory is freed, but its process table entry stays until the parent calls wait. If the parent exits first, init or another designated reaper adopts the zombie and collects it."
+  },
+  {
+    "topic": "Networking",
+    "question": "What problem does ARP solve on an IPv4 local network?",
+    "answer": "A host may know the IP address of a neighbor but needs its MAC address to send an Ethernet frame. It broadcasts a request asking who has that IP address, and the owner replies with its MAC address, which the host caches. For a destination outside the subnet, the host looks up its gateway's MAC address."
+  },
+  {
+    "topic": "Databases",
+    "question": "What is the difference between WHERE and HAVING in SQL?",
+    "answer": "WHERE filters rows before they are grouped, so it cannot refer to an aggregate such as COUNT(*) over those groups. HAVING filters the groups after aggregation. Put a condition on plain columns in WHERE so that fewer rows need grouping."
+  },
+  {
+    "topic": "Data structures",
+    "question": "Which data structure tells you quickly whether two nodes are connected while edges are being added, and what keeps it fast?",
+    "answer": "A disjoint-set, also called union-find. Each group is a tree, and two nodes are connected if they have the same root. Attaching the smaller tree to the larger one and shortening paths during lookups make each operation nearly constant, amortized. It does not support removing edges."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "Why should a thread re-check its condition in a while loop after waking from a condition variable?",
+    "answer": "Waking up does not prove the condition is true. Another thread may have run first and changed the state, and many implementations allow spurious wakeups. The loop checks again while holding the lock and goes back to waiting if needed."
+  },
+  {
+    "topic": "Networking",
+    "question": "How can many devices in a home share one public IPv4 address?",
+    "answer": "The router performs network address translation. It rewrites the source address and port of each outgoing connection and records the mapping, then uses that record to send replies to the right device. An unsolicited incoming connection has no mapping, so it is dropped unless a port is forwarded."
+  },
+  {
+    "topic": "Databases",
+    "question": "You query customers LEFT JOIN orders and add WHERE orders.status = 'paid'. Why do customers with no orders disappear?",
+    "answer": "For a customer with no orders, the join fills the order columns with NULL. Comparing NULL with 'paid' is not true, so WHERE removes the row. Move the condition into the ON clause to keep those customers."
+  },
+  {
+    "topic": "Data structures",
+    "question": "A Bloom filter says an item is present. Can you trust it, and what if it says the item is absent?",
+    "answer": "Present means only probably present, because other items may have set the same bits. Absent is certain, because adding the item would have set all of its bits. This makes the filter useful for skipping expensive lookups of things that do not exist."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "A machine is short of RAM and its disk is busy, yet the CPU does little useful work. What is probably happening?",
+    "answer": "It is probably thrashing. The active processes need more pages than fit in memory, so the system keeps evicting pages it will soon need again. Running fewer processes, shrinking their working sets or adding memory helps."
+  },
+  {
+    "topic": "Networking",
+    "question": "Why does the side that closes a TCP connection first stay in TIME_WAIT for a while?",
+    "answer": "Its final ACK may be lost, in which case the other side resends its FIN and needs an answer. The wait also lets delayed packets from the old connection expire, so a new connection with the same addresses and ports does not mistake them for its own."
+  },
+  {
+    "topic": "Databases",
+    "question": "What do you trade when you choose synchronous over asynchronous replication?",
+    "answer": "With synchronous replication, a commit waits for a replica to confirm, so losing the primary does not lose confirmed writes as long as that replica survives. Writes are slower and can stall if the replica is unreachable. Asynchronous replication commits sooner, but a failover can lose the latest writes, and replicas can serve stale data."
+  },
+  {
+    "topic": "Data structures",
+    "question": "Which two data structures give an LRU cache O(1) get and put, and what does each one do?",
+    "answer": "A hash map finds the entry for a key, and a doubly linked list keeps the entries in order of use. On each access, the entry moves to the front of the list. When the cache is full, the entry at the back is removed from both."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "How do internal and external fragmentation differ?",
+    "answer": "Internal fragmentation is space wasted inside an allocated block because the block is bigger than the request. External fragmentation is free space split into pieces too small or scattered to satisfy a large contiguous request. Fixed-size pages avoid external fragmentation of physical memory for ordinary page mappings but can waste part of the last page."
+  },
+  {
+    "topic": "Networking",
+    "question": "How many hosts can you normally address in an IPv4 /26 subnet, and why?",
+    "answer": "62. A /26 leaves 6 bits for hosts, which gives 64 addresses, and two of them are reserved: the network address and the broadcast address."
+  },
+  {
+    "topic": "Databases",
+    "question": "You split a table across shards by creation date. Why might one server end up overloaded, and what key would spread the load better?",
+    "answer": "New rows all carry the current date, so nearly every write goes to the newest shard. Hashing a key with many distinct values, such as the user id, spreads the writes. The cost is that a query over a date range now has to ask every shard."
+  },
+  {
+    "topic": "Data structures",
+    "question": "When should you store a graph as an adjacency matrix, and when as adjacency lists?",
+    "answer": "Lists use O(V + E) space and make it quick to visit a node's neighbors, so they fit sparse graphs. A matrix uses O(V^2) space but tells you in O(1) whether a given edge exists, so it fits dense graphs or small ones with many edge checks."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "In round-robin scheduling, what goes wrong if the time slice is far too short or far too long?",
+    "answer": "If it is too short, a large share of CPU time goes to context switches. If it is too long, each task may run to completion before the next one starts, so the scheduler behaves like first come, first served and interactive tasks feel slow."
+  },
+  {
+    "topic": "Networking",
+    "question": "What can a layer 7 load balancer do that a layer 4 one cannot?",
+    "answer": "A layer 7 balancer reads the application protocol, so it can route on an HTTP path, header or cookie and can retry a failed request elsewhere. A layer 4 balancer sees only addresses, ports and connections. It does less work per packet and can carry any protocol on top of TCP or UDP."
+  },
+  {
+    "topic": "Databases",
+    "question": "How does optimistic locking differ from pessimistic locking, and when does each fit?",
+    "answer": "Pessimistic locking locks the row before changing it, so others wait, and it fits when conflicts are common. Optimistic locking takes no lock up front. It checks at write time that a version number is unchanged and retries if not, which fits when conflicts are rare."
+  },
+  {
+    "topic": "Data structures",
+    "question": "Why does turning an unsorted array into a heap take O(n), not O(n log n)?",
+    "answer": "Work from the last parent back to the root and sift each node down. Half the nodes are leaves and need no work, a quarter move at most one level, an eighth at most two, and so on. That sum stays proportional to n. Inserting items one at a time can take O(n log n)."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "On a Unix file system, what happens to a hard link and to a symbolic link when the original file name is deleted?",
+    "answer": "The hard link still works, because it is another name for the same inode, and the data stays until the last link and open handle are gone. The symbolic link breaks, because it stores only a path that no longer exists."
+  },
+  {
+    "topic": "Networking",
+    "question": "How does traceroute discover the routers between you and a destination?",
+    "answer": "It sends packets with a time to live of 1, then 2, then 3, and so on. Each router lowers the value by one, and the router that brings it to zero drops the packet and usually sends back an ICMP Time Exceeded message, which reveals its address. Routers that do not reply show up as gaps."
+  },
+  {
+    "topic": "Databases",
+    "question": "During a network partition, what choice does the CAP theorem say a replicated data store must make?",
+    "answer": "It must choose between consistency and availability. It can refuse some requests so that nobody sees stale or conflicting data, or it can answer every request and risk returning data that is out of date. When there is no partition, the theorem does not force this choice."
+  },
+  {
+    "topic": "Data structures",
+    "question": "Why do databases on disk favor B-trees over binary search trees?",
+    "answer": "Reading from disk happens a page at a time and is slow compared with memory. A B-tree node fills a page and holds many keys, often hundreds, so the tree is only a few levels deep and a lookup reads few pages. A binary tree over the same keys is far deeper and could need a read at nearly every level."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "A high-priority thread is stuck waiting while a medium-priority thread runs. How can a lock cause this, and what is one fix?",
+    "answer": "A low-priority thread holds the lock that the high-priority thread needs, and the medium-priority thread keeps the low one from running. This is priority inversion. With priority inheritance, the lock holder temporarily runs at the priority of the highest waiter so it can finish and release the lock."
+  },
+  {
+    "topic": "Networking",
+    "question": "An API call works from curl but the browser reports a CORS error. Why?",
+    "answer": "The browser enforces the same-origin policy, and curl does not. When a page on one origin calls another, the browser lets the script read the response only if the server sends headers that allow the page's origin. The fix belongs on the API server or a same-origin proxy, not in the page's script."
+  },
+  {
+    "topic": "Databases",
+    "question": "In SQL, why does WHERE manager_id = NULL match no rows?",
+    "answer": "NULL stands for an unknown value, so comparing anything with it using = gives unknown, not true, and WHERE keeps only rows where the condition is true. Write manager_id IS NULL to find the missing values."
+  },
+  {
+    "topic": "Data structures",
+    "question": "In a hash table that uses linear probing, why can you not simply empty a slot when you delete its key?",
+    "answer": "A lookup stops at the first empty slot, so a new gap could hide keys that were placed further along when the slot was full. Either mark the slot as deleted, so lookups continue past it, or shift later entries back to close the gap."
+  },
+  {
+    "topic": "Operating systems",
+    "question": "When is a spinlock a better choice than a lock that puts the waiting thread to sleep?",
+    "answer": "When the lock is held for a very short time and the holder is running on another core. Spinning then costs less than the context switches needed to sleep and wake. On a single core, or when the lock is held for long, spinning wastes CPU time."
+  },
+  {
+    "topic": "Networking",
+    "question": "How does a WebSocket connection start over HTTP/1.1, and what does it allow that plain request and response does not?",
+    "answer": "The client sends a GET request with an Upgrade header, and the server answers with status 101. The same TCP connection then carries messages in both directions, so the server can send data at any time without waiting for a request."
+  },
+  {
+    "topic": "Databases",
+    "question": "Why does paging with a large OFFSET get slow, and what can you do about it?",
+    "answer": "The database still has to produce and throw away every skipped row, so later pages cost more. Keyset pagination remembers the last row shown and asks for rows after it, for example WHERE id < 500 ORDER BY id DESC LIMIT 20. With an index, each page then costs about the same, but you cannot jump straight to page 90."
+  },
+  {
+    "topic": "Data structures",
+    "question": "In a ring buffer, the head and tail indexes are equal both when it is empty and when it is full. How can you tell the two apart?",
+    "answer": "Keep a separate count of items, or always leave one slot unused so that full means the tail is just behind the head. Another option is to let both indexes keep counting up and wrap them only when accessing the array, so their difference is the number of items."
+  }
+]
