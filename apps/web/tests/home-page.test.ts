@@ -36,6 +36,17 @@ const STORIES: ContentCard[] = [1, 2, 3].map((rank) => ({
   date: TODAY,
 }));
 
+const READING: ContentCard = {
+  id: 20,
+  source: "system_design",
+  url: "https://github.com/donnemartin/system-design-primer#cap-theorem",
+  discussion_url: null,
+  title: "CAP theorem",
+  difficulty: null,
+  tags: null,
+  date: TODAY,
+};
+
 // Renders the page against a real Supabase client whose network is stubbed to
 // return `rows`, so the queries the page sends can be checked too.
 async function renderHome(rows: ContentCard[]) {
@@ -183,6 +194,19 @@ describe("Hacker News card", () => {
     const { html } = await renderHome([ROW]);
     expect(html).toContain(ROW.title);
     expect(html).not.toContain("Hacker News");
+  });
+});
+
+describe("System design card", () => {
+  it("links the topic to its primer section, between the problem and Hacker News", async () => {
+    const { html } = await renderHome([...STORIES, READING, ROW]);
+    const link = html.match(/<a [^>]*>CAP theorem<\/a>/)?.[0];
+    expect(link).toContain(`href="${READING.url}"`);
+    expect(html).not.toContain("system_design");
+    const order = ["Solve on LeetCode", "System design", "CAP theorem", "Hacker News"];
+    const positions = order.map((text) => html.indexOf(text));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
   });
 });
 

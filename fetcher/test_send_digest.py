@@ -29,6 +29,13 @@ STORIES = [
     }
     for rank in (1, 2, 3)
 ]
+READING = {
+    "source": "system_design",
+    "url": "https://github.com/donnemartin/system-design-primer#cap-theorem",
+    "discussion_url": None,
+    "title": "CAP theorem",
+    "difficulty": None,
+}
 TOKEN = "aaaaaaaa-0000-4000-8000-00000000000a." + "f" * 64
 
 
@@ -113,6 +120,18 @@ class BuildEmailTest(unittest.TestCase):
         for story in STORIES:
             self.assertIn(f'<a href="{story["url"]}">{story["title"]}</a>', email["html"])
             self.assertIn(f'<a href="{story["discussion_url"]}">Discussion</a>', email["html"])
+
+    def test_system_design_topic_comes_between_the_problem_and_the_stories(self):
+        email = build_email([*STORIES, READING, ITEM], SITE, TOKEN)
+
+        self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
+        for body in (email["html"], email["text"]):
+            expected_order = ["LeetCode daily", "System design", READING["url"], "Hacker News"]
+            positions = [body.index(part) for part in expected_order]
+            self.assertEqual(positions, sorted(positions))
+            self.assertNotIn("system_design", body)
+        self.assertIn(f'<a href="{READING["url"]}">CAP theorem</a>', email["html"])
+        self.assertIn(f"System design: CAP theorem\n{READING['url']}", email["text"])
 
     def test_escapes_html_in_story_titles(self):
         email = build_email([ITEM, {**STORIES[0], "title": "<script>x</script>"}], SITE, TOKEN)

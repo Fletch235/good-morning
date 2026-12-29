@@ -18,6 +18,7 @@ export type LatestItems = {
 // Friendly names for content_items.source. Unknown sources show the raw name.
 export const SOURCE_LABELS: Record<string, string> = {
   leetcode_daily: "LeetCode daily",
+  system_design: "System design",
   hackernews: "Hacker News",
 };
 

@@ -30,6 +30,13 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
+      - name: Pick System Design Primer topic
+        if: ${{ !cancelled() }}
+        run: python fetcher/reading.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
       # !cancelled() replaces the default success() condition, which would skip
       # this step.
       - name: Send morning email
