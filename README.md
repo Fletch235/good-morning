@@ -5,7 +5,7 @@ This is a project that aggregates information that I want to learn more about da
 - LeetCode Daily Problem
 - LeetCode Spaced Repetition List (one NeetCode 150 problem a day, brought back
   for spaced review, done, see §2)
-- System Design Primer
+- System Design Primer (one topic a day, done, see §2)
 - Engineering Blog Post
 - Behavioral Question Practice
 - CS Fundamentals Flashcard Section
@@ -142,6 +142,27 @@ page load.
 `fetcher/hackernews.py` saves the top three Hacker News stories at the first run
 of each UTC day, leaving out job posts. Later runs keep the stories already saved
 for that day. A story without an https link points to its Hacker News discussion.
+
+The home page shows one System Design Primer topic a day in a "System design"
+card, between the LeetCode daily and Hacker News. `fetcher/reading.py` picks it by
+UTC date from `fetcher/data/system-design-primer.json`, one entry a day in list
+order, and starts again after the last. The first run of the day saves the topic
+and later runs keep it. Adding or removing entries shifts which topic later days
+get.
+
+The list links to sections of
+[The System Design Primer](https://github.com/donnemartin/system-design-primer)
+by Donne Martin, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It copies none of the
+section text. `fetcher/data/system-design-primer-anchors.json` holds the README's
+heading anchors as GitHub rendered them on 2026-12-29, and
+`fetcher/test_reading.py` fails if a link's anchor is not in it. For a newer
+section, regenerate the file and update this date. The anchors are the `id` values
+that start with `user-content-`, without that prefix, in the output of:
+
+```sh
+gh api -H "Accept: application/vnd.github.html" repos/donnemartin/system-design-primer/readme
+```
 
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The fetch runs hourly, so just after LeetCode's 00:00 UTC
@@ -359,11 +380,12 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 
 Signed-in users can tick **Email me each morning** in the header menu, or on
 the home page while the email is off. Every hour, `.github/workflows/daily.yml`
-fetches the LeetCode daily and Hacker News, and then its `Send morning email`
-step runs `fetcher/send_digest.py`. Each user is emailed by the first run at or
-after 07:00 in `profiles.timezone` (UTC when that is null or invalid). The email
-has today's problem (title, difficulty, link), then the Hacker News stories with
-their discussion links, an "Open good-morning" link and an unsubscribe link.
+fetches the LeetCode daily and Hacker News, picks the System Design Primer topic,
+and then its `Send morning email` step runs `fetcher/send_digest.py`. Each user is
+emailed by the first run at or after 07:00 in `profiles.timezone` (UTC when that
+is null or invalid). The email has today's problem (title, difficulty, link), the
+system design topic with its link, then the Hacker News stories with their
+discussion links, an "Open good-morning" link and an unsubscribe link.
 
 **Setup**
 
@@ -401,7 +423,8 @@ two `NEXT_PUBLIC_*` variables from §1.
 - If LeetCode can't be reached, the fetch step logs the error, saves nothing and
   passes. The next hourly run tries again.
 - If the Hacker News fetch fails, the run shows up red but the email still goes
-  out, without the stories unless an earlier run that day saved them.
+  out, without the stories unless an earlier run that day saved them. The same
+  goes for the system design topic if its step fails.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
   codes, never addresses. Any failed send makes the step fail, and the next run
   retries it.

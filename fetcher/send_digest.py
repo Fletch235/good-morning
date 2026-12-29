@@ -11,7 +11,11 @@ import requests
 RESEND_URL = "https://api.resend.com/emails"
 
 # Same names as apps/web/lib/content.ts SOURCE_LABELS.
-SOURCE_LABELS = {"leetcode_daily": "LeetCode daily", "hackernews": "Hacker News"}
+SOURCE_LABELS = {
+    "leetcode_daily": "LeetCode daily",
+    "system_design": "System design",
+    "hackernews": "Hacker News",
+}
 
 SEND_LOCAL_HOUR = 7
 # Content is due at 00:00 UTC, when LeetCode's daily rolls over.
@@ -36,13 +40,17 @@ def due_local_date(recipient, now):
     return local_now.date()
 
 
+def problem_then_reading_then_stories(item):
+    return {"leetcode_daily": 0, "hackernews": 2}.get(item["source"], 1)
+
+
 def build_email(items, site_url, token):
     """Subject, bodies and headers for one recipient (token = their unsubscribe token)."""
     quoted = urllib.parse.quote(token, safe="")
     unsubscribe_page = f"{site_url}/unsubscribe?token={quoted}"
     one_click = f"{site_url}/api/unsubscribe?token={quoted}"
 
-    items = sorted(items, key=lambda i: i["source"] != "leetcode_daily")
+    items = sorted(items, key=problem_then_reading_then_stories)
     lead = items[0]
     subject = f"Good morning: {lead['title']}"
     if lead.get("difficulty"):

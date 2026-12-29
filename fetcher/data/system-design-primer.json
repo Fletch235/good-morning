@@ -1,0 +1,214 @@
+[
+  {
+    "title": "Approaching a system design interview question",
+    "url": "https://github.com/donnemartin/system-design-primer#how-to-approach-a-system-design-interview-question"
+  },
+  {
+    "title": "Back-of-the-envelope calculations",
+    "url": "https://github.com/donnemartin/system-design-primer#back-of-the-envelope-calculations"
+  },
+  {
+    "title": "Powers of two table",
+    "url": "https://github.com/donnemartin/system-design-primer#powers-of-two-table"
+  },
+  {
+    "title": "Latency numbers every programmer should know",
+    "url": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know"
+  },
+  {
+    "title": "Performance vs scalability",
+    "url": "https://github.com/donnemartin/system-design-primer#performance-vs-scalability"
+  },
+  {
+    "title": "Latency vs throughput",
+    "url": "https://github.com/donnemartin/system-design-primer#latency-vs-throughput"
+  },
+  {
+    "title": "CAP theorem",
+    "url": "https://github.com/donnemartin/system-design-primer#cap-theorem"
+  },
+  {
+    "title": "CP: consistency and partition tolerance",
+    "url": "https://github.com/donnemartin/system-design-primer#cp---consistency-and-partition-tolerance"
+  },
+  {
+    "title": "AP: availability and partition tolerance",
+    "url": "https://github.com/donnemartin/system-design-primer#ap---availability-and-partition-tolerance"
+  },
+  {
+    "title": "Weak consistency",
+    "url": "https://github.com/donnemartin/system-design-primer#weak-consistency"
+  },
+  {
+    "title": "Eventual consistency",
+    "url": "https://github.com/donnemartin/system-design-primer#eventual-consistency"
+  },
+  {
+    "title": "Strong consistency",
+    "url": "https://github.com/donnemartin/system-design-primer#strong-consistency"
+  },
+  {
+    "title": "Fail-over: active-passive and active-active",
+    "url": "https://github.com/donnemartin/system-design-primer#fail-over"
+  },
+  {
+    "title": "Availability in numbers",
+    "url": "https://github.com/donnemartin/system-design-primer#availability-in-numbers"
+  },
+  {
+    "title": "Domain name system (DNS)",
+    "url": "https://github.com/donnemartin/system-design-primer#domain-name-system"
+  },
+  {
+    "title": "Content delivery network (CDN)",
+    "url": "https://github.com/donnemartin/system-design-primer#content-delivery-network"
+  },
+  {
+    "title": "Push CDNs",
+    "url": "https://github.com/donnemartin/system-design-primer#push-cdns"
+  },
+  {
+    "title": "Pull CDNs",
+    "url": "https://github.com/donnemartin/system-design-primer#pull-cdns"
+  },
+  {
+    "title": "Load balancer",
+    "url": "https://github.com/donnemartin/system-design-primer#load-balancer"
+  },
+  {
+    "title": "Layer 4 load balancing",
+    "url": "https://github.com/donnemartin/system-design-primer#layer-4-load-balancing"
+  },
+  {
+    "title": "Layer 7 load balancing",
+    "url": "https://github.com/donnemartin/system-design-primer#layer-7-load-balancing"
+  },
+  {
+    "title": "Horizontal scaling",
+    "url": "https://github.com/donnemartin/system-design-primer#horizontal-scaling"
+  },
+  {
+    "title": "Reverse proxy (web server)",
+    "url": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server"
+  },
+  {
+    "title": "Load balancer vs reverse proxy",
+    "url": "https://github.com/donnemartin/system-design-primer#load-balancer-vs-reverse-proxy"
+  },
+  {
+    "title": "Microservices",
+    "url": "https://github.com/donnemartin/system-design-primer#microservices"
+  },
+  {
+    "title": "Service discovery",
+    "url": "https://github.com/donnemartin/system-design-primer#service-discovery"
+  },
+  {
+    "title": "Relational database management system (RDBMS)",
+    "url": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms"
+  },
+  {
+    "title": "Master-slave replication",
+    "url": "https://github.com/donnemartin/system-design-primer#master-slave-replication"
+  },
+  {
+    "title": "Master-master replication",
+    "url": "https://github.com/donnemartin/system-design-primer#master-master-replication"
+  },
+  {
+    "title": "Database federation",
+    "url": "https://github.com/donnemartin/system-design-primer#federation"
+  },
+  {
+    "title": "Database sharding",
+    "url": "https://github.com/donnemartin/system-design-primer#sharding"
+  },
+  {
+    "title": "Database denormalization",
+    "url": "https://github.com/donnemartin/system-design-primer#denormalization"
+  },
+  {
+    "title": "SQL tuning",
+    "url": "https://github.com/donnemartin/system-design-primer#sql-tuning"
+  },
+  {
+    "title": "Key-value store",
+    "url": "https://github.com/donnemartin/system-design-primer#key-value-store"
+  },
+  {
+    "title": "Document store",
+    "url": "https://github.com/donnemartin/system-design-primer#document-store"
+  },
+  {
+    "title": "Wide column store",
+    "url": "https://github.com/donnemartin/system-design-primer#wide-column-store"
+  },
+  {
+    "title": "Graph database",
+    "url": "https://github.com/donnemartin/system-design-primer#graph-database"
+  },
+  {
+    "title": "SQL or NoSQL",
+    "url": "https://github.com/donnemartin/system-design-primer#sql-or-nosql"
+  },
+  {
+    "title": "Caching",
+    "url": "https://github.com/donnemartin/system-design-primer#cache"
+  },
+  {
+    "title": "Cache-aside caching",
+    "url": "https://github.com/donnemartin/system-design-primer#cache-aside"
+  },
+  {
+    "title": "Write-through caching",
+    "url": "https://github.com/donnemartin/system-design-primer#write-through"
+  },
+  {
+    "title": "Write-behind (write-back) caching",
+    "url": "https://github.com/donnemartin/system-design-primer#write-behind-write-back"
+  },
+  {
+    "title": "Refresh-ahead caching",
+    "url": "https://github.com/donnemartin/system-design-primer#refresh-ahead"
+  },
+  {
+    "title": "Message queues",
+    "url": "https://github.com/donnemartin/system-design-primer#message-queues"
+  },
+  {
+    "title": "Task queues",
+    "url": "https://github.com/donnemartin/system-design-primer#task-queues"
+  },
+  {
+    "title": "Back pressure",
+    "url": "https://github.com/donnemartin/system-design-primer#back-pressure"
+  },
+  {
+    "title": "Hypertext transfer protocol (HTTP)",
+    "url": "https://github.com/donnemartin/system-design-primer#hypertext-transfer-protocol-http"
+  },
+  {
+    "title": "Transmission control protocol (TCP)",
+    "url": "https://github.com/donnemartin/system-design-primer#transmission-control-protocol-tcp"
+  },
+  {
+    "title": "User datagram protocol (UDP)",
+    "url": "https://github.com/donnemartin/system-design-primer#user-datagram-protocol-udp"
+  },
+  {
+    "title": "Remote procedure call (RPC)",
+    "url": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc"
+  },
+  {
+    "title": "Representational state transfer (REST)",
+    "url": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest"
+  },
+  {
+    "title": "RPC and REST calls comparison",
+    "url": "https://github.com/donnemartin/system-design-primer#rpc-and-rest-calls-comparison"
+  },
+  {
+    "title": "Security",
+    "url": "https://github.com/donnemartin/system-design-primer#security"
+  }
+]

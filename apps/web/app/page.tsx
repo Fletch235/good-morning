@@ -36,7 +36,10 @@ export default async function HomePage() {
     items.map((item) => item.id),
   );
   const stories = items.filter((item) => item.source === "hackernews");
-  const otherItems = items.filter((item) => item.source !== "hackernews");
+  const problems = items.filter((item) => item.source === "leetcode_daily");
+  const reading = items.filter(
+    (item) => item.source !== "leetcode_daily" && item.source !== "hackernews",
+  );
   const [activity, neetCodeToday, reviews, offerEmail] = user
     ? await Promise.all([
         getActivity(supabase, user.id),
@@ -71,7 +74,7 @@ export default async function HomePage() {
             <p className="muted small">Today&apos;s set isn&apos;t in yet. Showing {date}.</p>
           ) : null}
           <ul className="cards">
-            {otherItems.map((item) => (
+            {[...problems, ...reading].map((item) => (
               <ContentCardItem key={item.id} item={item} progress={progress} />
             ))}
             {stories.length > 0 ? <HackerNewsCard stories={stories} /> : null}
