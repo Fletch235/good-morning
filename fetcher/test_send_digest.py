@@ -3,13 +3,15 @@
 import contextlib
 import datetime
 import io
+import json
 import os
 import unittest
 from unittest import mock
 
-from postgrest import APIError
+import httpx
+from postgrest import APIError, SyncPostgrestClient
 
-from send_digest import build_email, main, resend_sender, run
+from send_digest import NEETCODE_150, Practice, build_email, main, resend_sender, run, select_practice
 
 SITE = "https://good-morning.example"
 ITEM = {
@@ -44,6 +46,9 @@ FLASHCARD = {
     "answer": "It maps an IP address to a MAC address.",
 }
 TOKEN = "aaaaaaaa-0000-4000-8000-00000000000a." + "f" * 64
+LA = "America/Los_Angeles"
+PROBLEMS = {problem["leetcode_slug"]: problem for problem in NEETCODE_150}
+NEW_USER = Practice(PROBLEMS["contains-duplicate"], done_today=False, done_count=0, reviews=[])
 
 
 def december_2026_utc(day, hour, minute=0):
@@ -60,20 +65,48 @@ def user(name, timezone=None):
     }
 
 
+def done(leetcode_slug, done_at, review_due=None, last_review=None):
+    return {
+        "leetcode_slug": leetcode_slug,
+        "done_at": done_at,
+        "review_due": review_due,
+        "last_review": last_review,
+    }
+
+
+def due_review(leetcode_slug, due):
+    last_review = datetime.datetime.fromisoformat(due) - datetime.timedelta(days=1)
+    return done(leetcode_slug, "2026-10-01T10:00:00+00:00", due, last_review.isoformat())
+
+
+def select_at(rows, timezone, now):
+    return select_practice(rows, timezone, datetime.datetime.fromisoformat(now))
+
+
+def neetcode_url(leetcode_slug):
+    return f"https://neetcode.io/problems/{PROBLEMS[leetcode_slug]['neetcode_slug']}/question"
+
+
 class FakeResendAndDatabase:
     def __init__(self, *recipients):
         self.recipients = recipients
         self.attempts = []
         self.received = []
+        self.emails = {}
         self.failing = set()
+        self.progress = {}
 
     def run(self, now, items=(ITEM,)):
+        def load_progress(user_id):
+            return self.progress.get(user_id.removeprefix("id-"), [])
+
         def send(to, email, idempotency_key):
             name = to.removesuffix("@example.com")
             self.attempts.append((to, idempotency_key))
             if name in self.failing:
                 return False
             self.received.append(name)
+            self.emails[name] = email
             return True
 
         def record_send_or_abort(user_id):
@@ -82,14 +115,14 @@ class FakeResendAndDatabase:
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = run(list(items), self.recipients, send, record_send_or_abort, SITE, now)
+            code = run(list(items), self.recipients, load_progress, send, record_send_or_abort, SITE, now)
         self.output = out.getvalue()
         return code
 
 
 class BuildEmailTest(unittest.TestCase):
     def test_contains_problem_site_and_unsubscribe(self):
-        email = build_email([ITEM], SITE, TOKEN)
+        email = build_email([ITEM], SITE, TOKEN, NEW_USER)
 
         self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
         for body in (email["html"], email["text"]):
@@ -109,12 +142,12 @@ class BuildEmailTest(unittest.TestCase):
         )
 
     def test_escapes_html_in_titles(self):
-        email = build_email([{**ITEM, "title": "<b>Bold</b>"}], SITE, TOKEN)
+        email = build_email([{**ITEM, "title": "<b>Bold</b>"}], SITE, TOKEN, NEW_USER)
         self.assertIn("&lt;b&gt;Bold&lt;/b&gt;", email["html"])
         self.assertNotIn("<b>Bold</b>", email["html"])
 
     def test_stories_come_after_the_problem_with_both_links(self):
-        email = build_email([*STORIES, ITEM], SITE, TOKEN)
+        email = build_email([*STORIES, ITEM], SITE, TOKEN, NEW_USER)
 
         self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
         expected_order = [ITEM["url"]]
@@ -129,11 +162,11 @@ class BuildEmailTest(unittest.TestCase):
             self.assertIn(f'<a href="{story["discussion_url"]}">Discussion</a>', email["html"])
 
     def test_system_design_topic_comes_between_the_problem_and_the_stories(self):
-        email = build_email([*STORIES, READING, ITEM], SITE, TOKEN)
+        email = build_email([*STORIES, READING, ITEM], SITE, TOKEN, NEW_USER)
 
         self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
         for body in (email["html"], email["text"]):
-            expected_order = ["LeetCode daily", "System design", READING["url"], "Hacker News"]
+            expected_order = ["LeetCode daily", "System design", READING["url"], "Hacker News", "NeetCode 150"]
             positions = [body.index(part) for part in expected_order]
             self.assertEqual(positions, sorted(positions))
             self.assertNotIn("system_design", body)
@@ -141,7 +174,7 @@ class BuildEmailTest(unittest.TestCase):
         self.assertIn(f"System design: CAP theorem\n{READING['url']}", email["text"])
 
     def test_flashcard_question_links_to_the_site_without_the_answer(self):
-        email = build_email([FLASHCARD, *STORIES, ITEM, READING], SITE, TOKEN)
+        email = build_email([FLASHCARD, *STORIES, ITEM, READING], SITE, TOKEN, NEW_USER)
 
         self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
         for body in (email["html"], email["text"]):
@@ -154,9 +187,196 @@ class BuildEmailTest(unittest.TestCase):
         self.assertIn(f"{FLASHCARD['title']}\n{SITE}\n", email["text"])
 
     def test_escapes_html_in_story_titles(self):
-        email = build_email([ITEM, {**STORIES[0], "title": "<script>x</script>"}], SITE, TOKEN)
+        email = build_email([ITEM, {**STORIES[0], "title": "<script>x</script>"}], SITE, TOKEN, NEW_USER)
         self.assertIn("&lt;script&gt;x&lt;/script&gt;", email["html"])
         self.assertNotIn("<script>", email["html"])
+
+    def test_shows_reviews_then_the_open_neetcode_problem(self):
+        reviews = [PROBLEMS["two-sum"], PROBLEMS["group-anagrams"]]
+        practice = Practice(PROBLEMS["valid-anagram"], done_today=False, done_count=3, reviews=reviews)
+        email = build_email([ITEM], SITE, TOKEN, practice)
+
+        expected_order = [
+            ITEM["url"],
+            "Review today",
+            "Two Sum",
+            "(Easy)",
+            "Group Anagrams",
+            "(Medium)",
+            "NeetCode 150",
+            "3 of 150 done",
+            "Valid Anagram",
+            "(Easy)",
+            "Open good-morning",
+        ]
+        for body in (email["html"], email["text"]):
+            position = 0
+            for part in expected_order:
+                position = body.index(part, position) + len(part)
+            self.assertNotIn("Done for today.", body)
+        for slug in ("two-sum", "group-anagrams", "valid-anagram"):
+            title = PROBLEMS[slug]["title"]
+            self.assertIn(f'<a href="{neetcode_url(slug)}">{title}</a>', email["html"])
+            self.assertIn(f"{title} ({PROBLEMS[slug]['difficulty']})\n{neetcode_url(slug)}", email["text"])
+
+    def test_shows_a_problem_finished_today_as_done(self):
+        practice = Practice(PROBLEMS["valid-anagram"], done_today=True, done_count=2, reviews=[])
+        email = build_email([ITEM], SITE, TOKEN, practice)
+        for body in (email["html"], email["text"]):
+            self.assertIn("2 of 150 done", body)
+            self.assertIn(neetcode_url("valid-anagram"), body)
+            self.assertIn("Done for today.", body)
+
+    def test_has_no_review_heading_when_nothing_is_due(self):
+        email = build_email([ITEM], SITE, TOKEN, NEW_USER)
+        for body in (email["html"], email["text"]):
+            self.assertNotIn("Review today", body)
+            self.assertIn("0 of 150 done", body)
+
+    def test_offers_no_problem_once_all_150_are_done(self):
+        practice = Practice(None, done_today=False, done_count=150, reviews=[])
+        email = build_email([ITEM], SITE, TOKEN, practice)
+        for body in (email["html"], email["text"]):
+            self.assertIn("150 of 150 done", body)
+            self.assertNotIn("neetcode.io", body)
+
+
+class CurrentProblemTest(unittest.TestCase):
+    def assert_current(self, practice, leetcode_slug, done_today, done_count):
+        self.assertEqual(practice.problem, PROBLEMS[leetcode_slug])
+        self.assertEqual(practice.done_today, done_today)
+        self.assertEqual(practice.done_count, done_count)
+
+    def test_new_user_gets_problem_1(self):
+        practice = select_at([], LA, "2026-12-25T10:00:00-08:00")
+        self.assert_current(practice, "contains-duplicate", done_today=False, done_count=0)
+
+    def test_unfinished_problem_is_offered_again_the_next_day(self):
+        rows = [done("contains-duplicate", "2026-12-24T10:00:00-08:00")]
+        for now in ("2026-12-25T10:00:00-08:00", "2026-12-26T10:00:00-08:00"):
+            with self.subTest(now=now):
+                self.assert_current(select_at(rows, LA, now), "valid-anagram", done_today=False, done_count=1)
+
+    def test_finished_problem_stays_until_local_midnight_not_utc_midnight(self):
+        rows = [done("contains-duplicate", "2026-12-25T10:00:00-08:00")]
+        before = select_at(rows, LA, "2026-12-25T23:59:00-08:00")
+        self.assert_current(before, "contains-duplicate", done_today=True, done_count=1)
+        after = select_at(rows, LA, "2026-12-26T00:00:00-08:00")
+        self.assert_current(after, "valid-anagram", done_today=False, done_count=1)
+
+    def test_last_listed_of_two_problems_finished_today_is_shown(self):
+        finished_at = "2026-12-25T09:00:00-08:00"
+        rows = [done("valid-anagram", finished_at), done("contains-duplicate", finished_at)]
+        practice = select_at(rows, LA, "2026-12-25T10:00:00-08:00")
+        self.assert_current(practice, "valid-anagram", done_today=True, done_count=2)
+
+    def test_uses_the_real_local_day_once_a_missing_time_zone_is_filled_in(self):
+        rows = [done("contains-duplicate", "2026-12-25T19:00:00-08:00")]
+        self.assertTrue(select_at(rows, None, "2026-12-25T19:01:00-08:00").done_today)
+        self.assertTrue(select_at(rows, LA, "2026-12-25T19:02:00-08:00").done_today)
+        self.assertFalse(select_at(rows, LA, "2026-12-26T10:00:00-08:00").done_today)
+
+    def test_first_problem_not_done_even_if_later_ones_are(self):
+        rows = [
+            done("contains-duplicate", "2026-12-20T10:00:00-08:00"),
+            done("two-sum", "2026-12-21T10:00:00-08:00"),
+        ]
+        practice = select_at(rows, LA, "2026-12-25T10:00:00-08:00")
+        self.assert_current(practice, "valid-anagram", done_today=False, done_count=2)
+
+    def test_missing_or_invalid_zone_uses_the_utc_day(self):
+        rows = [done("contains-duplicate", "2026-12-25T18:00:00+00:00")]
+        for timezone in (None, "", "Not/AZone"):
+            with self.subTest(timezone=timezone):
+                self.assertTrue(select_at(rows, timezone, "2026-12-25T23:59:00+00:00").done_today)
+                self.assertFalse(select_at(rows, timezone, "2026-12-26T00:00:00+00:00").done_today)
+
+    def test_no_problem_left_once_all_150_are_done(self):
+        rows = [done(slug, "2026-12-20T10:00:00-08:00") for slug in PROBLEMS]
+        practice = select_at(rows, LA, "2026-12-25T10:00:00-08:00")
+        self.assertEqual(practice, Practice(None, done_today=False, done_count=150, reviews=[]))
+
+    def test_slug_outside_the_150_is_not_counted(self):
+        rows = [done("not-in-the-list", "2026-12-25T09:00:00-08:00")]
+        practice = select_at(rows, LA, "2026-12-25T10:00:00-08:00")
+        self.assert_current(practice, "contains-duplicate", done_today=False, done_count=0)
+
+
+class DueReviewsTest(unittest.TestCase):
+    def assert_due(self, rows, timezone, now, expected_slugs):
+        reviews = select_at(rows, timezone, now).reviews
+        self.assertEqual([problem["leetcode_slug"] for problem in reviews], expected_slugs)
+
+    def test_listed_from_local_midnight_before_the_due_time(self):
+        rows = [due_review("two-sum", "2026-12-26T18:00:00-08:00")]
+        self.assert_due(rows, LA, "2026-12-26T00:00:00-08:00", ["two-sum"])
+
+    def test_due_tomorrow_is_left_out_even_once_the_utc_date_has_rolled_over(self):
+        rows = [due_review("two-sum", "2026-12-26T18:00:00-08:00")]
+        self.assert_due(rows, LA, "2026-12-25T23:59:00-08:00", [])
+
+    def test_three_oldest_of_four_oldest_first(self):
+        rows = [
+            due_review("two-sum", "2026-12-24T10:00:00Z"),
+            due_review("valid-anagram", "2026-12-26T10:00:00Z"),
+            due_review("group-anagrams", "2026-12-20T10:00:00Z"),
+            due_review("contains-duplicate", "2026-12-25T10:00:00Z"),
+        ]
+        expected = ["group-anagrams", "two-sum", "contains-duplicate"]
+        self.assert_due(rows, "UTC", "2026-12-26T12:00:00Z", expected)
+
+    def test_details_come_from_the_neetcode_150_list(self):
+        rows = [due_review("two-sum", "2026-12-26T10:00:00Z")]
+        reviews = select_at(rows, "UTC", "2026-12-26T12:00:00Z").reviews
+        self.assertEqual(reviews, [PROBLEMS["two-sum"]])
+
+    def test_missing_or_invalid_zone_uses_the_utc_day(self):
+        rows = [due_review("two-sum", "2026-12-26T18:00:00Z")]
+        for timezone in (None, "", "Not/AZone"):
+            with self.subTest(timezone=timezone):
+                self.assert_due(rows, timezone, "2026-12-25T23:59:00Z", [])
+                self.assert_due(rows, timezone, "2026-12-26T00:00:00Z", ["two-sum"])
+
+    def test_not_brought_back_on_the_25_hour_day_it_was_rated(self):
+        rows = [
+            done("two-sum", "2026-10-01T10:00:00Z", "2026-11-01T23:10:00-08:00", "2026-11-01T00:10:00-07:00")
+        ]
+        self.assert_due(rows, LA, "2026-11-01T23:30:00-08:00", [])
+        self.assert_due(rows, LA, "2026-11-02T00:00:00-08:00", ["two-sum"])
+
+    def test_oldest_first_across_the_repeated_hour(self):
+        rows = [
+            due_review("valid-anagram", "2026-11-01T01:10:00-08:00"),
+            due_review("two-sum", "2026-11-01T01:50:00-07:00"),
+        ]
+        self.assert_due(rows, LA, "2026-11-02T08:00:00-08:00", ["two-sum", "valid-anagram"])
+
+    def test_slug_outside_the_150_does_not_take_a_place(self):
+        rows = [
+            due_review("not-in-the-list", "2026-12-19T10:00:00Z"),
+            due_review("group-anagrams", "2026-12-20T10:00:00Z"),
+            due_review("two-sum", "2026-12-24T10:00:00Z"),
+            due_review("contains-duplicate", "2026-12-25T10:00:00Z"),
+        ]
+        expected = ["group-anagrams", "two-sum", "contains-duplicate"]
+        self.assert_due(rows, "UTC", "2026-12-26T12:00:00Z", expected)
+
+    def test_unreadable_card_is_left_out(self):
+        reviewed = "2026-12-20T10:00:00Z"
+        for review_due, last_review in (
+            (None, reviewed),
+            (reviewed, None),
+            ("soon", reviewed),
+            ("1" + "0" * 5000, reviewed),
+            ("0001-01-01T00:00:00Z", reviewed),
+            ("9999-12-31T23:59:59", reviewed),
+        ):
+            with self.subTest(review_due=review_due, last_review=last_review), contextlib.redirect_stdout(io.StringIO()):
+                rows = [
+                    done("valid-anagram", "2026-12-20T10:00:00Z", review_due, last_review),
+                    due_review("two-sum", "2026-12-24T10:00:00Z"),
+                ]
+                self.assert_due(rows, LA, "2026-12-26T12:00:00Z", ["two-sum"])
 
 
 class LocalTimeTest(unittest.TestCase):
@@ -250,15 +470,69 @@ class OncePerDayTest(unittest.TestCase):
             raise ConnectionError
 
         with self.assertRaises(ConnectionError):
-            run([ITEM], [user("a"), user("b")], send, record_send_or_abort, SITE, december_2026_utc(22, 7))
+            run(
+                [ITEM],
+                [user("a"), user("b")],
+                lambda user_id: [],
+                send,
+                record_send_or_abort,
+                SITE,
+                december_2026_utc(22, 7),
+            )
         self.assertEqual(sent, ["a@example.com"])
+
+
+class PersonalPracticeTest(unittest.TestCase):
+    def test_each_recipient_gets_their_own_practice(self):
+        fakes = FakeResendAndDatabase(user("new"), user("returning"))
+        fakes.progress["returning"] = [due_review("contains-duplicate", "2026-12-22T10:00:00Z")]
+        self.assertEqual(fakes.run(december_2026_utc(22, 7)), 0)
+
+        new, returning = fakes.emails["new"]["text"], fakes.emails["returning"]["text"]
+        self.assertIn("0 of 150 done", new)
+        self.assertNotIn("Review today", new)
+        self.assertIn("1 of 150 done", returning)
+        self.assertIn("Review today", returning)
+        self.assertIn(neetcode_url("valid-anagram"), returning)
+        self.assertNotIn(neetcode_url("valid-anagram"), new)
+
+    def test_unreadable_card_does_not_stop_any_email(self):
+        fakes = FakeResendAndDatabase(user("bad"), user("good"))
+        done_at = "2026-12-20T10:00:00Z"
+        fakes.progress["bad"] = [done("contains-duplicate", done_at, "someone@example.com", done_at)]
+        fakes.progress["good"] = [due_review("contains-duplicate", "2026-12-22T10:00:00Z")]
+        self.assertEqual(fakes.run(december_2026_utc(22, 7)), 0)
+
+        self.assertEqual(fakes.received, ["bad", "good"])
+        self.assertIn("1 of 150 done", fakes.emails["bad"]["text"])
+        self.assertIn("Review today", fakes.emails["good"]["text"])
+        self.assertIn("skipped a review card", fakes.output)
+        self.assertNotIn("@", fakes.output)
+
+    def test_unrated_problem_is_not_logged_as_unreadable(self):
+        fakes = FakeResendAndDatabase(user("a"))
+        fakes.progress["a"] = [done("contains-duplicate", "2026-12-20T10:00:00Z")]
+        self.assertEqual(fakes.run(december_2026_utc(22, 7)), 0)
+        self.assertNotIn("Review today", fakes.emails["a"]["text"])
+        self.assertNotIn("skipped", fakes.output)
+
+    def test_failed_progress_load_is_retried_on_the_next_run(self):
+        fakes = FakeResendAndDatabase(user("first"), user("second"))
+        fakes.progress["first"] = None
+        self.assertEqual(fakes.run(december_2026_utc(22, 7)), 1)
+        self.assertEqual(fakes.received, ["second"])
+        self.assertIn("sent 1, failed 1", fakes.output)
+
+        fakes.progress["first"] = []
+        self.assertEqual(fakes.run(december_2026_utc(22, 8)), 0)
+        self.assertEqual(fakes.received, ["second", "first"])
 
 
 class MainTest(unittest.TestCase):
     def setUp(self):
         names = ["SUPABASE_URL", "SUPABASE_SERVICE_KEY", "RESEND_API_KEY", "SITE_URL", "DIGEST_FROM"]
         self.enterContext(mock.patch.dict(os.environ, {name: "test" for name in names}))
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.enterContext(mock.patch("time.sleep"))
         self.post = self.enterContext(mock.patch("requests.post"))
         create_client = self.enterContext(mock.patch("supabase.create_client"))
@@ -285,7 +559,8 @@ class MainTest(unittest.TestCase):
             if name == "mark_email_digest_sent":
                 recipient["last_sent_at"] = params["run_started_at"]
             result = mock.Mock()
-            result.execute.return_value.data = [dict(recipient)]
+            no_progress = name == "email_digest_neetcode_progress"
+            result.execute.return_value.data = [] if no_progress else [dict(recipient)]
             return result
 
         def post(*args, **kwargs):
@@ -303,6 +578,74 @@ class MainTest(unittest.TestCase):
 
         keys = [call.kwargs["headers"]["Idempotency-Key"] for call in self.post.call_args_list]
         self.assertEqual(keys, ["id-a/2026-12-22", "id-a/2026-12-23"])
+
+    def run_main_with_progress(self, **execute):
+        def rpc(name, params=None):
+            result = mock.Mock()
+            if name == "email_digest_recipients_with_last_sent":
+                result.execute.return_value.data = [user("a")]
+            elif name == "email_digest_neetcode_progress":
+                self.assertEqual(params, {"user_id": "id-a"})
+                result.execute.configure_mock(**execute)
+            return result
+
+        self.client.rpc.side_effect = rpc
+        return self.run_main_in_the_morning()
+
+    def run_main_with_responses(self, progress_responses):
+        def respond(request):
+            if request.url.path.endswith("/email_digest_recipients_with_last_sent"):
+                return httpx.Response(200, json=[user("bad"), user("good")])
+            if request.url.path.endswith("/email_digest_neetcode_progress"):
+                user_id = json.loads(request.content)["user_id"]
+                return progress_responses.get(user_id, httpx.Response(200, json=[]))
+            return httpx.Response(204)
+
+        url = "https://database.example"
+        http_client = httpx.Client(base_url=url, transport=httpx.MockTransport(respond))
+        self.enterContext(http_client)
+        database = SyncPostgrestClient(url, http_client=http_client)
+        self.client.rpc.side_effect = lambda name, params=None: database.rpc(name, params or {})
+        return self.run_main_in_the_morning()
+
+    def run_main_in_the_morning(self):
+        class Morning(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return december_2026_utc(22, 7).astimezone(tz)
+
+        with mock.patch("datetime.datetime", Morning), self.assertRaises(SystemExit) as exit_:
+            main()
+        return exit_.exception.code
+
+    def test_emails_the_progress_loaded_for_the_user(self):
+        rows = [due_review("contains-duplicate", "2026-12-22T10:00:00Z")]
+        self.assertEqual(self.run_main_with_progress(**{"return_value.data": rows}), 0)
+        text = self.post.call_args.kwargs["json"]["text"]
+        self.assertIn("1 of 150 done", text)
+        self.assertIn("Review today", text)
+
+    def test_failed_progress_load_logs_no_address(self):
+        for error, logged in (
+            (APIError({"code": "57014", "message": "a@example.com"}), "57014"),
+            (httpx.ReadTimeout("a@example.com"), "ReadTimeout"),
+        ):
+            with self.subTest(logged=logged):
+                self.assertEqual(self.run_main_with_progress(side_effect=error), 1)
+                self.post.assert_not_called()
+                self.assertIn(f"progress load failed: {logged}", self.output.getvalue())
+                self.assertNotIn("@", self.output.getvalue())
+
+    def test_unreadable_progress_response_does_not_stop_other_users(self):
+        for body in ('[{"leetcode_slug": 1' + "0" * 5000 + "}]", "<html>a@example.com</html>"):
+            with self.subTest(body=body[:30]):
+                bad_response = httpx.Response(200, text=body)
+                self.post.reset_mock()
+                self.assertEqual(self.run_main_with_responses({"id-bad": bad_response}), 1)
+                emailed = [call.kwargs["json"]["to"] for call in self.post.call_args_list]
+                self.assertEqual(emailed, [["good@example.com"]])
+                self.assertIn("progress load failed", self.output.getvalue())
+                self.assertNotIn("@", self.output.getvalue())
 
 
 class MissingContentTest(unittest.TestCase):

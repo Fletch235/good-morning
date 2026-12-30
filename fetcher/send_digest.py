@@ -1,10 +1,13 @@
 import datetime
 import html
+import json
 import os
+import pathlib
 import sys
 import time
 import urllib.parse
 import zoneinfo
+from typing import NamedTuple
 
 import requests
 
@@ -22,6 +25,17 @@ SEND_LOCAL_HOUR = 7
 # Content is due at 00:00 UTC, when LeetCode's daily rolls over.
 CONTENT_GRACE = datetime.timedelta(hours=6)
 KNOWN_ZONES = zoneinfo.available_timezones()
+
+NEETCODE_150_PATH = pathlib.Path(__file__).parents[1] / "apps/web/data/neetcode150.json"
+NEETCODE_150 = json.loads(NEETCODE_150_PATH.read_text(encoding="utf-8"))
+MAX_REVIEWS_SHOWN = 3
+
+
+class Practice(NamedTuple):
+    problem: dict | None
+    done_today: bool
+    done_count: int
+    reviews: list[dict]
 
 
 def zone_or_utc(name):
@@ -41,11 +55,85 @@ def due_local_date(recipient, now):
     return local_now.date()
 
 
+def is_due(due, last_review, tz, today):
+    return due.astimezone(tz).date() <= today and last_review.astimezone(tz).date() < today
+
+
+def select_due(rows, tz, today):
+    problems = {problem["leetcode_slug"]: problem for problem in NEETCODE_150}
+    due_problems = []
+    for row in rows:
+        problem = problems.get(row["leetcode_slug"])
+        if row["review_due"] is None or problem is None:
+            continue
+        try:
+            due = datetime.datetime.fromisoformat(row["review_due"])
+            last_review = datetime.datetime.fromisoformat(row["last_review"])
+            if is_due(due, last_review, tz, today):
+                due_problems.append((due.astimezone(datetime.UTC), problem))
+        except (TypeError, ValueError, OverflowError, OSError) as e:
+            print(f"skipped a review card: {type(e).__name__}")
+    due_problems.sort(key=lambda due_problem: due_problem[0])
+    return [problem for _, problem in due_problems[:MAX_REVIEWS_SHOWN]]
+
+
+def select_practice(rows, timezone, now):
+    tz = zone_or_utc(timezone)
+    today = now.astimezone(tz).date()
+    done_dates = {
+        row["leetcode_slug"]: datetime.datetime.fromisoformat(row["done_at"]).astimezone(tz).date()
+        for row in rows
+    }
+    unfinished = [p for p in NEETCODE_150 if p["leetcode_slug"] not in done_dates]
+    finished_today = [p for p in NEETCODE_150 if done_dates.get(p["leetcode_slug"]) == today]
+    if finished_today:
+        problem = finished_today[-1]
+    else:
+        problem = unfinished[0] if unfinished else None
+    return Practice(
+        problem=problem,
+        done_today=bool(finished_today),
+        done_count=len(NEETCODE_150) - len(unfinished),
+        reviews=select_due(rows, tz, today),
+    )
+
+
+def problem_text_and_html(problem):
+    url = f"https://neetcode.io/problems/{problem['neetcode_slug']}/question"
+    title, difficulty = problem["title"], problem["difficulty"]
+    return (
+        [f"{title} ({difficulty})", url],
+        f'<a href="{html.escape(url)}">{html.escape(title)}</a> ({html.escape(difficulty)})',
+    )
+
+
+def practice_text_and_html(practice):
+    text_lines = []
+    body_html = ""
+    if practice.reviews:
+        links = [problem_text_and_html(problem) for problem in practice.reviews]
+        text_lines += ["Review today", *(line for lines, _ in links for line in lines), ""]
+        html_items = "".join(f"<li>{link}</li>" for _, link in links)
+        body_html += f"<p><strong>Review today</strong></p><ul>{html_items}</ul>"
+
+    count = f"{practice.done_count} of {len(NEETCODE_150)} done"
+    text_lines += ["NeetCode 150", count]
+    body_html += f"<p><strong>NeetCode 150</strong><br>{count}"
+    if practice.problem:
+        problem_lines, link = problem_text_and_html(practice.problem)
+        text_lines += problem_lines
+        body_html += f"<br>{link}"
+    if practice.done_today:
+        text_lines.append("Done for today.")
+        body_html += "<br>Done for today."
+    return [*text_lines, ""], f"{body_html}</p>"
+
+
 def problem_then_reading_then_flashcard_then_stories(item):
     return {"leetcode_daily": 0, "flashcard": 2, "hackernews": 3}.get(item["source"], 1)
 
 
-def build_email(items, site_url, token):
+def build_email(items, site_url, token, practice):
     """Subject, bodies and headers for one recipient (token = their unsubscribe token)."""
     quoted = urllib.parse.quote(token, safe="")
     unsubscribe_page = f"{site_url}/unsubscribe?token={quoted}"
@@ -75,7 +163,9 @@ def build_email(items, site_url, token):
             f"{html.escape(suffix)}{discussion}</li>"
         )
 
+    practice_lines, practice_html = practice_text_and_html(practice)
     text_lines += [
+        *practice_lines,
         f"Open good-morning: {site_url}",
         "",
         "Know someone prepping for interviews? Forward this to a friend.",
@@ -84,6 +174,7 @@ def build_email(items, site_url, token):
     body_html = (
         "<p>Good morning! Here's today's set.</p>"
         f"<ul>{''.join(html_items)}</ul>"
+        f"{practice_html}"
         f'<p><a href="{html.escape(site_url)}">Open good-morning</a></p>'
         "<p>Know someone prepping for interviews? Forward this to a friend.</p>"
         f'<p style="font-size:12px;color:#666">'
@@ -103,7 +194,7 @@ def build_email(items, site_url, token):
     }
 
 
-def run(items, recipients, send, record_send_or_abort, site_url, now):
+def run(items, recipients, load_progress, send, record_send_or_abort, site_url, now):
     today = now.date()
     if not any(item["source"] == "leetcode_daily" for item in items):
         midnight = datetime.datetime.combine(today, datetime.time(), datetime.UTC)
@@ -120,8 +211,13 @@ def run(items, recipients, send, record_send_or_abort, site_url, now):
         local_date = due_local_date(recipient, now)
         if local_date is None:
             continue
-        email = build_email(items, site_url, recipient["unsubscribe_token"])
         user_id = recipient["user_id"]
+        progress = load_progress(user_id)
+        if progress is None:
+            failed += 1
+            continue
+        practice = select_practice(progress, recipient["timezone"], now)
+        email = build_email(items, site_url, recipient["unsubscribe_token"], practice)
         if send(recipient["email"], email, f"{user_id}/{local_date}"):
             record_send_or_abort(user_id)
             sent += 1
@@ -165,7 +261,9 @@ def resend_sender(api_key, from_addr):
 
 
 def main():
+    import httpx
     from dotenv import load_dotenv
+    from postgrest import APIError
     from supabase import create_client
 
     load_dotenv()
@@ -193,13 +291,27 @@ def main():
     )
     recipients = client.rpc("email_digest_recipients_with_last_sent").execute().data if items else []
 
+    def load_progress(user_id):
+        try:
+            rows = client.rpc("email_digest_neetcode_progress", {"user_id": user_id}).execute().data
+            if isinstance(rows, list):
+                return rows
+            reason = "response is not a list"
+        except APIError as e:
+            reason = e.code
+        except (httpx.HTTPError, ValueError) as e:
+            reason = type(e).__name__
+        print(f"progress load failed: {reason}")
+        return None
+
     def record_send_or_abort(user_id):
         client.rpc(
             "mark_email_digest_sent",
             {"user_id": user_id, "run_started_at": now.isoformat()},
         ).execute()
 
-    sys.exit(run(items, recipients, resend_sender(api_key, from_addr), record_send_or_abort, site_url, now))
+    send = resend_sender(api_key, from_addr)
+    sys.exit(run(items, recipients, load_progress, send, record_send_or_abort, site_url, now))
 
 
 if __name__ == "__main__":
