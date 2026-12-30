@@ -1,0 +1,32 @@
+[
+  {
+    "short_id": "aaaaaa",
+    "title": "Already on Hacker News",
+    "url": "https://example.com/on-hacker-news",
+    "comments_url": "https://lobste.rs/s/aaaaaa/already_on_hacker_news"
+  },
+  {
+    "short_id": "bbbbbb",
+    "title": "A linked article",
+    "url": "https://example.com/article",
+    "comments_url": "https://lobste.rs/s/bbbbbb/linked_article"
+  },
+  {
+    "short_id": "cccccc",
+    "title": "A text post",
+    "url": null,
+    "comments_url": "https://lobste.rs/s/cccccc/text_post"
+  },
+  {
+    "short_id": "dddddd",
+    "title": "A plain http article",
+    "url": "http://example.com/plain",
+    "comments_url": "https://lobste.rs/s/dddddd/plain_http_article"
+  },
+  {
+    "short_id": "eeeeee",
+    "title": "Fifth story",
+    "url": "https://example.com/fifth",
+    "comments_url": "https://lobste.rs/s/eeeeee/fifth_story"
+  }
+]

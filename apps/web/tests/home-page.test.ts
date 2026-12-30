@@ -212,6 +212,43 @@ describe("Hacker News card", () => {
   });
 });
 
+describe("Lobsters card", () => {
+  const lobsters: ContentCard[] = [1, 2, 3].map((rank) => ({
+    id: 20 + rank,
+    source: "lobsters",
+    url: `https://example.com/lobsters-${rank}`,
+    discussion_url: `https://lobste.rs/s/${rank}`,
+    title: `Lobsters story ${rank}`,
+    difficulty: null,
+    tags: null,
+    answer: null,
+    date: TODAY,
+  }));
+
+  it("lists its stories in one card after Hacker News, with story and discussion links", async () => {
+    const { html } = await renderHome([...STORIES, ROW, ...lobsters]);
+    expect(html.match(/>Lobsters</g)).toHaveLength(1);
+    const start = html.indexOf(">Lobsters<");
+    expect(html.indexOf("https://example.com/story-3")).toBeLessThan(start);
+    const card = html.slice(start);
+    const links = [...card.matchAll(/<a href="([^"]*)"[^>]*>(Lobsters story \d|Discussion)<\/a>/g)];
+    expect(links.map(([, href, text]) => [text, href])).toEqual([
+      ["Lobsters story 1", "https://example.com/lobsters-1"],
+      ["Discussion", "https://lobste.rs/s/1"],
+      ["Lobsters story 2", "https://example.com/lobsters-2"],
+      ["Discussion", "https://lobste.rs/s/2"],
+      ["Lobsters story 3", "https://example.com/lobsters-3"],
+      ["Discussion", "https://lobste.rs/s/3"],
+    ]);
+  });
+
+  it("is hidden when the day has no Lobsters stories", async () => {
+    const { html } = await renderHome([...STORIES, ROW]);
+    expect(html).toContain("Hacker News");
+    expect(html).not.toContain("Lobsters");
+  });
+});
+
 describe("behavioral question card", () => {
   const QUESTION: ContentCard = {
     id: 20,

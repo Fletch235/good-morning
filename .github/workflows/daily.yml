@@ -30,6 +30,13 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
+      - name: Fetch Lobsters
+        if: ${{ !cancelled() }}
+        run: python fetcher/lobsters.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
       - name: Pick System Design Primer topic
         if: ${{ !cancelled() }}
         run: python fetcher/reading.py

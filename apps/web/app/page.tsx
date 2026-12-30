@@ -3,11 +3,11 @@ import ActivityStreak from "@/components/ActivityStreak";
 import BehavioralCard from "@/components/BehavioralCard";
 import EmailDigestToggle from "@/components/EmailDigestToggle";
 import FlashcardCard from "@/components/FlashcardCard";
-import HackerNewsCard from "@/components/HackerNewsCard";
 import NeetCodeCard from "@/components/NeetCodeCard";
 import ProblemTitle from "@/components/ProblemTitle";
 import ReviewToday from "@/components/ReviewToday";
 import SolvedToggle from "@/components/SolvedToggle";
+import StoryCard from "@/components/StoryCard";
 import { getActivity } from "@/lib/activity";
 import {
   getLatestAvailableItemsUpToToday,
@@ -21,6 +21,8 @@ import { getSolvedProgress, type SolvedProgress } from "@/lib/progress";
 import { getDueReviews } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
+
+const STORY_SOURCES = ["hackernews", "lobsters"];
 
 // This page is rendered per request (the Supabase server client reads
 // cookies()). Keep it that way: a static build would serve a stale daily item.
@@ -37,12 +39,11 @@ export default async function HomePage() {
     user?.id,
     items.map((item) => item.id),
   );
-  const stories = items.filter((item) => item.source === "hackernews");
   const behavioral = items.find((item) => item.source === "behavioral");
   const flashcard = items.find((item) => item.source === "flashcard");
   const problems = items.filter((item) => item.source === "leetcode_daily");
   const reading = items.filter(
-    (item) => !["leetcode_daily", "behavioral", "flashcard", "hackernews"].includes(item.source),
+    (item) => !["leetcode_daily", "behavioral", "flashcard", ...STORY_SOURCES].includes(item.source),
   );
   const [activity, neetCodeToday, reviews, offerEmail] = user
     ? await Promise.all([
@@ -83,7 +84,13 @@ export default async function HomePage() {
             ))}
             {behavioral ? <BehavioralCard item={behavioral} /> : null}
             {flashcard ? <FlashcardCard card={flashcard} /> : null}
-            {stories.length > 0 ? <HackerNewsCard stories={stories} /> : null}
+            {STORY_SOURCES.map((source) => (
+              <StoryCard
+                key={source}
+                source={source}
+                stories={items.filter((item) => item.source === source)}
+              />
+            ))}
           </ul>
         </section>
       )}

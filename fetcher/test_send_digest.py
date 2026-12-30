@@ -161,6 +161,24 @@ class BuildEmailTest(unittest.TestCase):
             self.assertIn(f'<a href="{story["url"]}">{story["title"]}</a>', email["html"])
             self.assertIn(f'<a href="{story["discussion_url"]}">Discussion</a>', email["html"])
 
+    def test_lobsters_stories_follow_hacker_news_with_both_links(self):
+        lobsters = {
+            **STORIES[0],
+            "source": "lobsters",
+            "url": "https://example.com/lobsters-story",
+            "discussion_url": "https://lobste.rs/s/aaaaaa/story",
+            "title": "Lobsters story",
+        }
+
+        email = build_email([lobsters, FLASHCARD, *STORIES, ITEM, READING], SITE, TOKEN, NEW_USER)
+
+        for body in (email["html"], email["text"]):
+            last_hacker_news = body.index(STORIES[-1]["discussion_url"])
+            self.assertLess(last_hacker_news, body.index(lobsters["url"]))
+            self.assertLess(body.index(lobsters["url"]), body.index(lobsters["discussion_url"]))
+        self.assertIn("Lobsters: Lobsters story", email["text"])
+        self.assertIn("<strong>Lobsters</strong>", email["html"])
+
     def test_includes_the_behavioral_question_after_the_problem(self):
         question = {
             "source": "behavioral",
