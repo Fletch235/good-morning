@@ -212,6 +212,37 @@ describe("Hacker News card", () => {
   });
 });
 
+describe("behavioral question card", () => {
+  const QUESTION: ContentCard = {
+    id: 20,
+    source: "behavioral",
+    url: "https://example.com/star-guide",
+    discussion_url: null,
+    title: "Tell me about a deadline.",
+    difficulty: null,
+    tags: null,
+    answer: null,
+    date: TODAY,
+  };
+
+  it("shows signed-out visitors the question and guide link, after the problem", async () => {
+    const { html } = await renderHome([QUESTION, FLASHCARD, ...STORIES, ROW, READING]);
+    const positions = [
+      URL_STORED,
+      "System design",
+      "Behavioral question",
+      QUESTION.title,
+      "CS fundamentals flashcard",
+      "Hacker News",
+    ].map((text) => html.indexOf(text));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    const link = html.match(/<a [^>]*>How to answer with STAR<\/a>/)?.[0];
+    expect(link).toContain(`href="${QUESTION.url}"`);
+    expect(html.match(/Sign in to track your progress/g)).toHaveLength(1);
+  });
+});
+
 describe("System design card", () => {
   it("links the topic to its primer section, between the problem and Hacker News", async () => {
     const { html } = await renderHome([...STORIES, READING, ROW]);

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ActivityStreak from "@/components/ActivityStreak";
+import BehavioralCard from "@/components/BehavioralCard";
 import EmailDigestToggle from "@/components/EmailDigestToggle";
 import FlashcardCard from "@/components/FlashcardCard";
 import HackerNewsCard from "@/components/HackerNewsCard";
@@ -37,10 +38,11 @@ export default async function HomePage() {
     items.map((item) => item.id),
   );
   const stories = items.filter((item) => item.source === "hackernews");
+  const behavioral = items.find((item) => item.source === "behavioral");
   const flashcard = items.find((item) => item.source === "flashcard");
   const problems = items.filter((item) => item.source === "leetcode_daily");
   const reading = items.filter(
-    (item) => !["leetcode_daily", "flashcard", "hackernews"].includes(item.source),
+    (item) => !["leetcode_daily", "behavioral", "flashcard", "hackernews"].includes(item.source),
   );
   const [activity, neetCodeToday, reviews, offerEmail] = user
     ? await Promise.all([
@@ -79,6 +81,7 @@ export default async function HomePage() {
             {[...problems, ...reading].map((item) => (
               <ContentCardItem key={item.id} item={item} progress={progress} />
             ))}
+            {behavioral ? <BehavioralCard item={behavioral} /> : null}
             {flashcard ? <FlashcardCard card={flashcard} /> : null}
             {stories.length > 0 ? <HackerNewsCard stories={stories} /> : null}
           </ul>

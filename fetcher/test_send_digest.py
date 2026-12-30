@@ -161,6 +161,24 @@ class BuildEmailTest(unittest.TestCase):
             self.assertIn(f'<a href="{story["url"]}">{story["title"]}</a>', email["html"])
             self.assertIn(f'<a href="{story["discussion_url"]}">Discussion</a>', email["html"])
 
+    def test_includes_the_behavioral_question_after_the_problem(self):
+        question = {
+            "source": "behavioral",
+            "url": "https://example.com/star-guide",
+            "title": "Tell me about a deadline.",
+            "difficulty": None,
+        }
+
+        email = build_email([question, FLASHCARD, *STORIES, ITEM, READING], SITE, TOKEN, NEW_USER)
+
+        self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
+        for body in (email["html"], email["text"]):
+            self.assertIn("Behavioral question", body)
+            self.assertIn(question["title"], body)
+            expected_order = [ITEM["url"], READING["url"], question["url"], FLASHCARD["title"], STORIES[0]["url"]]
+            positions = [body.index(part) for part in expected_order]
+            self.assertEqual(positions, sorted(positions))
+
     def test_system_design_topic_comes_between_the_problem_and_the_stories(self):
         email = build_email([*STORIES, READING, ITEM], SITE, TOKEN, NEW_USER)
 
