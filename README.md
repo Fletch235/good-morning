@@ -394,6 +394,20 @@ flashcard question, then the Hacker News stories with their discussion links, an
 "Open good-morning" link and an unsubscribe link. The flashcard question links to
 the site, and the email leaves out the answer.
 
+After the shared set, each user gets their own practice, chosen by the home
+page's rules:
+
+- **Review today** lists up to three due reviews, oldest first. It is left out
+  when nothing is due.
+- **NeetCode 150** shows how many of the 150 are done and links to the first
+  unfinished problem. If the user already finished one on their local date, it
+  shows that one with "Done for today." instead. Once all 150 are done, only the
+  count is left.
+
+`fetcher/send_digest.py` repeats the rules in `apps/web/lib/neetcode.ts` and
+`apps/web/lib/review.ts`, and its tests repeat their test cases. Change both
+sides together.
+
 **Setup**
 
 1. Create a [Resend](https://resend.com) account and verify a sending domain
@@ -433,8 +447,14 @@ two `NEXT_PUBLIC_*` variables from §1.
   out, without the stories unless an earlier run that day saved them. The same
   goes for the system design topic and the flashcard if their steps fail.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
-  codes, never addresses. Any failed send makes the step fail, and the next run
-  retries it.
+  codes, plus a short reason when progress couldn't be loaded or a review card
+  couldn't be read. It never shows addresses. Any failed send
+  makes the step fail, and the next run retries it.
+- If a user's NeetCode progress can't be loaded, that user counts as a failed
+  send: they get no email until a later run can load it. Other users still get
+  theirs.
+- A review card that can't be read is left out of that user's email. The rest of
+  the email is sent and the step passes.
 - Unsubscribe works without signing in. Each email links to
   `/unsubscribe?token=<user id>.<HMAC>`; the page asks for one click (email
   scanners open every link, so loading the page doesn't unsubscribe), which
