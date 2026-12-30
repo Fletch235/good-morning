@@ -12,7 +12,7 @@ This is a project that aggregates information that I want to learn more about da
 - Geeks for Geeks company interview writeup and engineering blog from that company
 - HackerNews (top three stories a day, done, see §2)
 - Lobsters (top three stories a day, done, see §2)
-- Paper from Papers We Love
+- Paper from Papers We Love (one paper a day, done, see §2)
 - Morning email (at 7am in each user's time zone, done, see §9)
 
 
@@ -180,6 +180,10 @@ day. Adding, removing or reordering cards changes which card later days get.
 method. It goes through the list in order, so none repeats within 60 days while
 the list is unchanged. Adding or removing questions shifts the rotation and can
 repeat a recent one. A day's saved question is not replaced.
+
+`fetcher/papers.py` saves one paper per UTC day from a curated list of papers
+that [Papers We Love](https://github.com/papers-we-love/papers-we-love) links
+to. To change the rotation, edit `PAPERS` in that file.
 
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The fetch runs hourly, so just after LeetCode's 00:00 UTC
@@ -398,14 +402,15 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 Signed-in users can tick **Email me each morning** in the header menu, or on
 the home page while the email is off. Every hour, `.github/workflows/daily.yml`
 fetches the LeetCode daily, Hacker News and Lobsters, picks the System Design
-Primer topic, saves the behavioral question and the day's flashcard, and then its
-`Send morning email` step runs `fetcher/send_digest.py`. Each user is emailed by
-the first run at or after 07:00 in `profiles.timezone` (UTC when that is null or
-invalid). The email has today's problem (title, difficulty, link), the system
-design topic with its link, the behavioral question (linked to the STAR guide),
-the flashcard question, then the Hacker News and Lobsters stories with their
-discussion links, an "Open good-morning" link and an unsubscribe link. The
-flashcard question links to the site, and the email leaves out the answer.
+Primer topic, saves the behavioral question, the day's flashcard and paper, and
+then its `Send morning email` step runs `fetcher/send_digest.py`. Each user is
+emailed by the first run at or after 07:00 in `profiles.timezone` (UTC when that
+is null or invalid). The email has today's problem (title, difficulty, link), the
+paper, the system design topic with its link, the behavioral question (linked to
+the STAR guide), the flashcard question, then the Hacker News and Lobsters
+stories with their discussion links, an "Open good-morning" link and an
+unsubscribe link. The flashcard question links to the site, and the email leaves
+out the answer.
 
 After the shared set, each user gets their own practice, chosen by the home
 page's rules:
@@ -460,6 +465,8 @@ two `NEXT_PUBLIC_*` variables from §1.
   up red but the email still goes out, without that site's stories unless an
   earlier run that day saved them. The same goes for the system design topic and
   the flashcard if their steps fail.
+- A failed paper fetch also shows the run red and the email still goes out,
+  without the paper unless an earlier run that day saved it.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
   codes, plus a short reason when progress couldn't be loaded or a review card
   couldn't be read. It never shows addresses. Any failed send

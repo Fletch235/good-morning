@@ -89,6 +89,7 @@ async function renderSignedIn({
   contentProgress = Response.json([]),
   dailySolves = Response.json([]),
   neetcodeSolves = Response.json([]),
+  contentItems = [ROW],
 }: {
   profile?: { timezone: string; email_digest: boolean };
   neetcodeProgress?: Response;
@@ -96,9 +97,11 @@ async function renderSignedIn({
   contentProgress?: Response;
   dailySolves?: Response;
   neetcodeSolves?: Response;
+  contentItems?: ContentCard[];
 } = {}) {
   const answers: Record<string, (query: URLSearchParams) => Response> = {
-    "/rest/v1/content_items": () => Response.json([ROW]),
+    "/rest/v1/content_items": (query) =>
+      Response.json(contentItems.slice(0, Number(query.get("limit") ?? contentItems.length))),
     "/rest/v1/profiles": () => Response.json([profile]),
     "/rest/v1/neetcode_progress": (query) => {
       const select = query.get("select");
@@ -209,6 +212,37 @@ describe("Hacker News card", () => {
     const { html } = await renderHome([ROW]);
     expect(html).toContain(ROW.title);
     expect(html).not.toContain("Hacker News");
+  });
+});
+
+describe("Papers We Love card", () => {
+  const PAPER: ContentCard = {
+    id: 20,
+    source: "papers_we_love",
+    url: "https://example.com/paper.pdf",
+    discussion_url: null,
+    title: "Out of the Tar Pit",
+    difficulty: null,
+    tags: null,
+    answer: null,
+    date: TODAY,
+  };
+
+  it("links the paper between the problem and the stories", async () => {
+    const { html } = await renderHome([...STORIES, ROW, PAPER]);
+    const positions = [URL_STORED, "Papers We Love", PAPER.url, "Hacker News"].map((text) =>
+      html.indexOf(text),
+    );
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    const link = html.match(/<a [^>]*href="https:\/\/example\.com\/paper\.pdf"[^>]*>.*?<\/a>/)?.[0];
+    expect(link).toContain(PAPER.title);
+  });
+
+  it("has no solved control of its own", async () => {
+    const html = await renderSignedIn({ contentItems: [ROW, PAPER] });
+    expect(html).toContain(PAPER.title);
+    expect(html.match(/Mark solved<\/button>/g)).toHaveLength(1);
   });
 });
 

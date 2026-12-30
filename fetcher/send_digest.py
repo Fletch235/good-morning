@@ -16,6 +16,7 @@ RESEND_URL = "https://api.resend.com/emails"
 # Same names as apps/web/lib/content.ts SOURCE_LABELS.
 SOURCE_LABELS = {
     "leetcode_daily": "LeetCode daily",
+    "papers_we_love": "Papers We Love",
     "system_design": "System design",
     "behavioral": "Behavioral question",
     "flashcard": "CS fundamentals flashcard",

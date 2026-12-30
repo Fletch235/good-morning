@@ -20,6 +20,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   leetcode_daily: "LeetCode daily",
   system_design: "System design",
   hackernews: "Hacker News",
+  papers_we_love: "Papers We Love",
   lobsters: "Lobsters",
   behavioral: "Behavioral question",
   flashcard: "CS fundamentals flashcard",
