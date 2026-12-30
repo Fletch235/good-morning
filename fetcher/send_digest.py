@@ -17,6 +17,7 @@ RESEND_URL = "https://api.resend.com/emails"
 SOURCE_LABELS = {
     "leetcode_daily": "LeetCode daily",
     "system_design": "System design",
+    "behavioral": "Behavioral question",
     "flashcard": "CS fundamentals flashcard",
     "hackernews": "Hacker News",
 }
@@ -129,8 +130,9 @@ def practice_text_and_html(practice):
     return [*text_lines, ""], f"{body_html}</p>"
 
 
-def problem_then_reading_then_flashcard_then_stories(item):
-    return {"leetcode_daily": 0, "flashcard": 2, "hackernews": 3}.get(item["source"], 1)
+def problem_reading_behavioral_flashcard_stories_order(item):
+    positions = {"leetcode_daily": 0, "behavioral": 2, "flashcard": 3, "hackernews": 4}
+    return positions.get(item["source"], 1)
 
 
 def build_email(items, site_url, token, practice):
@@ -139,7 +141,7 @@ def build_email(items, site_url, token, practice):
     unsubscribe_page = f"{site_url}/unsubscribe?token={quoted}"
     one_click = f"{site_url}/api/unsubscribe?token={quoted}"
 
-    items = sorted(items, key=problem_then_reading_then_flashcard_then_stories)
+    items = sorted(items, key=problem_reading_behavioral_flashcard_stories_order)
     lead = items[0]
     subject = f"Good morning: {lead['title']}"
     if lead.get("difficulty"):
