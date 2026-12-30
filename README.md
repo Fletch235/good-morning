@@ -11,7 +11,7 @@ This is a project that aggregates information that I want to learn more about da
 - CS Fundamentals Flashcard Section (one card a day, done, see §2)
 - Geeks for Geeks company interview writeup and engineering blog from that company
 - HackerNews (top three stories a day, done, see §2)
-- Lobsters
+- Lobsters (top three stories a day, done, see §2)
 - Paper from Papers We Love
 - Morning email (at 7am in each user's time zone, done, see §9)
 
@@ -142,6 +142,12 @@ page load.
 `fetcher/hackernews.py` saves the top three Hacker News stories at the first run
 of each UTC day, leaving out job posts. Later runs keep the stories already saved
 for that day. A story without an https link points to its Hacker News discussion.
+
+`fetcher/lobsters.py` does the same with the top three of the Lobsters "hottest"
+feed, and a story without an https link points to its Lobsters discussion. It
+skips a story whose link exactly matches a Hacker News story already saved for
+that day, and takes the next one. If no Hacker News stories are saved yet, the
+two lists can overlap.
 
 The home page shows one System Design Primer topic a day in a "System design"
 card, between the LeetCode daily and Hacker News. `fetcher/reading.py` picks it by
@@ -391,15 +397,15 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 
 Signed-in users can tick **Email me each morning** in the header menu, or on
 the home page while the email is off. Every hour, `.github/workflows/daily.yml`
-fetches the LeetCode daily and Hacker News, picks the System Design Primer topic,
-saves the behavioral question and the day's flashcard, and then its
+fetches the LeetCode daily, Hacker News and Lobsters, picks the System Design
+Primer topic, saves the behavioral question and the day's flashcard, and then its
 `Send morning email` step runs `fetcher/send_digest.py`. Each user is emailed by
 the first run at or after 07:00 in `profiles.timezone` (UTC when that is null or
 invalid). The email has today's problem (title, difficulty, link), the system
 design topic with its link, the behavioral question (linked to the STAR guide),
-the flashcard question, then the Hacker News stories with their discussion links,
-an "Open good-morning" link and an unsubscribe link. The flashcard question links
-to the site, and the email leaves out the answer.
+the flashcard question, then the Hacker News and Lobsters stories with their
+discussion links, an "Open good-morning" link and an unsubscribe link. The
+flashcard question links to the site, and the email leaves out the answer.
 
 After the shared set, each user gets their own practice, chosen by the home
 page's rules:
@@ -450,9 +456,10 @@ two `NEXT_PUBLIC_*` variables from §1.
   that, when the problem is more than six hours overdue.
 - If LeetCode can't be reached, the fetch step logs the error, saves nothing and
   passes. The next hourly run tries again.
-- If the Hacker News fetch fails, the run shows up red but the email still goes
-  out, without the stories unless an earlier run that day saved them. The same
-  goes for the system design topic and the flashcard if their steps fail.
+- If the Hacker News or Lobsters fetch fails, the other still runs. The run shows
+  up red but the email still goes out, without that site's stories unless an
+  earlier run that day saved them. The same goes for the system design topic and
+  the flashcard if their steps fail.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
   codes, plus a short reason when progress couldn't be loaded or a review card
   couldn't be read. It never shows addresses. Any failed send

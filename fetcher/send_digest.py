@@ -20,6 +20,7 @@ SOURCE_LABELS = {
     "behavioral": "Behavioral question",
     "flashcard": "CS fundamentals flashcard",
     "hackernews": "Hacker News",
+    "lobsters": "Lobsters",
 }
 
 SEND_LOCAL_HOUR = 7
@@ -131,7 +132,7 @@ def practice_text_and_html(practice):
 
 
 def problem_reading_behavioral_flashcard_stories_order(item):
-    positions = {"leetcode_daily": 0, "behavioral": 2, "flashcard": 3, "hackernews": 4}
+    positions = {"leetcode_daily": 0, "behavioral": 2, "flashcard": 3, "hackernews": 4, "lobsters": 5}
     return positions.get(item["source"], 1)
 
 
