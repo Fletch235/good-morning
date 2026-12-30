@@ -8,7 +8,7 @@ This is a project that aggregates information that I want to learn more about da
 - System Design Primer (one topic a day, done, see §2)
 - Engineering Blog Post
 - Behavioral Question Practice
-- CS Fundamentals Flashcard Section
+- CS Fundamentals Flashcard Section (one card a day, done, see §2)
 - Geeks for Geeks company interview writeup and engineering blog from that company
 - HackerNews (top three stories a day, done, see §2)
 - Lobsters
@@ -163,6 +163,11 @@ that start with `user-content-`, without that prefix, in the output of:
 ```sh
 gh api -H "Accept: application/vnd.github.html" repos/donnemartin/system-design-primer/readme
 ```
+
+`fetcher/flashcard.py` saves one question and answer from
+`fetcher/data/flashcards.json` per UTC day. The date picks the card, so every card
+is shown once before any repeats. Later runs keep the card already saved for that
+day. Adding, removing or reordering cards changes which card later days get.
 
 The home page shows the items for the latest day up to today (UTC) that has a
 LeetCode daily. The fetch runs hourly, so just after LeetCode's 00:00 UTC
@@ -381,11 +386,13 @@ Its tests run against a fake Vercel API: `pnpm test:scripts`.
 Signed-in users can tick **Email me each morning** in the header menu, or on
 the home page while the email is off. Every hour, `.github/workflows/daily.yml`
 fetches the LeetCode daily and Hacker News, picks the System Design Primer topic,
-and then its `Send morning email` step runs `fetcher/send_digest.py`. Each user is
-emailed by the first run at or after 07:00 in `profiles.timezone` (UTC when that
-is null or invalid). The email has today's problem (title, difficulty, link), the
-system design topic with its link, then the Hacker News stories with their
-discussion links, an "Open good-morning" link and an unsubscribe link.
+saves the day's flashcard, and then its `Send morning email` step runs
+`fetcher/send_digest.py`. Each user is emailed by the first run at or after 07:00
+in `profiles.timezone` (UTC when that is null or invalid). The email has today's
+problem (title, difficulty, link), the system design topic with its link, the
+flashcard question, then the Hacker News stories with their discussion links, an
+"Open good-morning" link and an unsubscribe link. The flashcard question links to
+the site, and the email leaves out the answer.
 
 **Setup**
 
@@ -424,7 +431,7 @@ two `NEXT_PUBLIC_*` variables from §1.
   passes. The next hourly run tries again.
 - If the Hacker News fetch fails, the run shows up red but the email still goes
   out, without the stories unless an earlier run that day saved them. The same
-  goes for the system design topic if its step fails.
+  goes for the system design topic and the flashcard if their steps fail.
 - The log shows only `Digest for <date>: sent N, failed M` and HTTP status
   codes, never addresses. Any failed send makes the step fail, and the next run
   retries it.

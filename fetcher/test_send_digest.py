@@ -36,6 +36,13 @@ READING = {
     "title": "CAP theorem",
     "difficulty": None,
 }
+FLASHCARD = {
+    "source": "flashcard",
+    "url": SITE,
+    "title": "What does ARP do?",
+    "difficulty": None,
+    "answer": "It maps an IP address to a MAC address.",
+}
 TOKEN = "aaaaaaaa-0000-4000-8000-00000000000a." + "f" * 64
 
 
@@ -132,6 +139,19 @@ class BuildEmailTest(unittest.TestCase):
             self.assertNotIn("system_design", body)
         self.assertIn(f'<a href="{READING["url"]}">CAP theorem</a>', email["html"])
         self.assertIn(f"System design: CAP theorem\n{READING['url']}", email["text"])
+
+    def test_flashcard_question_links_to_the_site_without_the_answer(self):
+        email = build_email([FLASHCARD, *STORIES, ITEM, READING], SITE, TOKEN)
+
+        self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
+        for body in (email["html"], email["text"]):
+            self.assertIn("CS fundamentals flashcard", body)
+            expected_order = [ITEM["url"], READING["url"], FLASHCARD["title"], STORIES[0]["url"]]
+            positions = [body.index(part) for part in expected_order]
+            self.assertEqual(positions, sorted(positions))
+            self.assertNotIn(FLASHCARD["answer"], body)
+        self.assertIn(f'<a href="{SITE}">{FLASHCARD["title"]}</a>', email["html"])
+        self.assertIn(f"{FLASHCARD['title']}\n{SITE}\n", email["text"])
 
     def test_escapes_html_in_story_titles(self):
         email = build_email([ITEM, {**STORIES[0], "title": "<script>x</script>"}], SITE, TOKEN)

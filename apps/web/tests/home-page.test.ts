@@ -22,6 +22,7 @@ const ROW: ContentCard = {
   title: "2262. Total Appeal of A String",
   difficulty: "Hard",
   tags: ["Hash Table", "String"],
+  answer: null,
   date: TODAY,
 };
 
@@ -33,6 +34,7 @@ const STORIES: ContentCard[] = [1, 2, 3].map((rank) => ({
   title: `Story ${rank}`,
   difficulty: null,
   tags: null,
+  answer: null,
   date: TODAY,
 }));
 
@@ -44,6 +46,19 @@ const READING: ContentCard = {
   title: "CAP theorem",
   difficulty: null,
   tags: null,
+  answer: null,
+  date: TODAY,
+};
+
+const FLASHCARD: ContentCard = {
+  id: 21,
+  source: "flashcard",
+  url: "https://good-morning.example",
+  discussion_url: null,
+  title: "What does ARP do?",
+  difficulty: null,
+  tags: ["Networking"],
+  answer: "It maps an IP address to a MAC address.",
   date: TODAY,
 };
 
@@ -207,6 +222,43 @@ describe("System design card", () => {
     const positions = order.map((text) => html.indexOf(text));
     expect(positions).not.toContain(-1);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  });
+});
+
+describe("flashcard", () => {
+  it("comes after the LeetCode daily and the reading, before Hacker News", async () => {
+    const { html } = await renderHome([FLASHCARD, ...STORIES, ROW, READING]);
+    const order = [...html.matchAll(/LeetCode daily<\/div>|System design|CS fundamentals flashcard|Hacker News/g)];
+    expect(order.map(([label]) => label)).toEqual([
+      "LeetCode daily</div>",
+      "System design",
+      "CS fundamentals flashcard",
+      "Hacker News",
+    ]);
+  });
+
+  it("shows signed-out visitors the question and keeps the answer in a closed <details>", async () => {
+    const { html } = await renderHome([FLASHCARD, ROW]);
+    const details = html.match(/<details[^>]*>.*?<\/details>/s)?.[0] ?? "";
+    expect(details).toMatch(/^<details(?![^>]*\bopen\b)[^>]*><summary>Show answer<\/summary>/);
+    expect(details).toContain(FLASHCARD.answer);
+    const alwaysVisible = html.replace(details, "");
+    expect(alwaysVisible).toContain("What does ARP do?");
+    expect(alwaysVisible).toContain("Networking");
+    expect(alwaysVisible).not.toContain(FLASHCARD.answer);
+  });
+
+  it("asks the database for the answer", async () => {
+    const { requests } = await renderHome([FLASHCARD, ROW]);
+    const selects = requests.map((url) => url.searchParams.get("select")?.split(","));
+    expect(selects).toContainEqual(expect.arrayContaining(["title", "answer"]));
+  });
+
+  it("is hidden when the day has no flashcard", async () => {
+    const { html } = await renderHome([ROW]);
+    expect(html).toContain(ROW.title);
+    expect(html).not.toContain("CS fundamentals flashcard");
+    expect(html).not.toContain("Show answer");
   });
 });
 
