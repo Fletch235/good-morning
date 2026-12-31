@@ -31,6 +31,13 @@ STORIES = [
     }
     for rank in (1, 2, 3)
 ]
+PAPER = {
+    "source": "papers_we_love",
+    "url": "https://example.com/paper.pdf",
+    "discussion_url": None,
+    "title": "Out of the Tar Pit",
+    "difficulty": None,
+}
 READING = {
     "source": "system_design",
     "url": "https://github.com/donnemartin/system-design-primer#cap-theorem",
@@ -160,6 +167,20 @@ class BuildEmailTest(unittest.TestCase):
         for story in STORIES:
             self.assertIn(f'<a href="{story["url"]}">{story["title"]}</a>', email["html"])
             self.assertIn(f'<a href="{story["discussion_url"]}">Discussion</a>', email["html"])
+
+    def test_paper_comes_between_the_problem_and_the_stories(self):
+        email = build_email([*STORIES, PAPER, ITEM], SITE, TOKEN, NEW_USER)
+
+        self.assertEqual(email["subject"], "Good morning: 1. Two Sum (Easy)")
+        expected_order = [ITEM["url"], PAPER["url"], *(story["url"] for story in STORIES)]
+        for body in (email["html"], email["text"]):
+            positions = [body.index(url) for url in expected_order]
+            self.assertEqual(positions, sorted(positions))
+        self.assertIn(f"Papers We Love: {PAPER['title']}\n{PAPER['url']}", email["text"])
+        self.assertIn(
+            f'<strong>Papers We Love</strong>: <a href="{PAPER["url"]}">{PAPER["title"]}</a>',
+            email["html"],
+        )
 
     def test_lobsters_stories_follow_hacker_news_with_both_links(self):
         lobsters = {
